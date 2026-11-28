@@ -21,7 +21,7 @@ it('translates into the selected language, copies, speaks, and swaps a completed
   fireEvent.change(screen.getByLabelText('Text to translate'), { target: { value: 'Good morning' } })
   fireEvent.click(screen.getByRole('button', { name: 'Translate text' }))
   await waitFor(() => expect(screen.getByText('おはようございます')).toBeInTheDocument())
-  expect(translate).toHaveBeenCalledWith('Good morning', 'ja', undefined)
+  expect(translate).toHaveBeenCalledWith('Good morning', 'ja', undefined, 'en')
   fireEvent.click(screen.getByRole('button', { name: 'Copy translation' }))
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('おはようございます'))
   fireEvent.click(screen.getByRole('button', { name: 'Speak translation' }))
@@ -45,7 +45,7 @@ it('requires explicit history opt-in and closes the saved session', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Translate text' }))
   await waitFor(() => expect(screen.getByText('Saved to history')).toBeInTheDocument())
   expect(createSession).toHaveBeenCalledWith('en', 'hi')
-  expect(translate).toHaveBeenCalledWith('Hello', 'hi', 'session-1')
+  expect(translate).toHaveBeenCalledWith('Hello', 'hi', 'session-1', 'en')
   expect(endSession).toHaveBeenCalledWith('session-1')
 })
 

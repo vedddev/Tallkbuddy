@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, String, Text, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -32,6 +32,33 @@ class User(Base):
     translation_sessions: Mapped[list["TranslationSession"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
+    glossary_entries: Mapped[list["GlossaryEntry"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class GlossaryEntry(Base):
+    __tablename__ = "glossary_entries"
+    __table_args__ = (
+        UniqueConstraint("user_id", "source_term_key", "source_language", "target_language", "case_sensitive", name="uq_glossary_user_term_pair"),
+        CheckConstraint("length(source_term) BETWEEN 1 AND 160", name="ck_glossary_source_length"),
+        CheckConstraint("length(preferred_translation) BETWEEN 1 AND 400", name="ck_glossary_translation_length"),
+        Index("ix_glossary_user_created", "user_id", "created_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    source_term: Mapped[str] = mapped_column(Text, nullable=False)
+    source_term_key: Mapped[str] = mapped_column(String(480), nullable=False)
+    preferred_translation: Mapped[str] = mapped_column(Text, nullable=False)
+    # Empty codes mean any source or target language; API responses use null.
+    source_language: Mapped[str] = mapped_column(String(16), default="", server_default="", nullable=False)
+    target_language: Mapped[str] = mapped_column(String(16), default="", server_default="", nullable=False)
+    case_sensitive: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="glossary_entries")
 
 
 class UserSession(Base):

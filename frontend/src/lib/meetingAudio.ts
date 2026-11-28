@@ -160,6 +160,8 @@ export interface MeetingCapture {
   stop: () => Promise<void>
   setOriginalMuted: (muted: boolean) => Promise<boolean>
   originalMuteSupported: boolean
+  /** Mutes only microphone input; never changes the selected device or tab audio. */
+  setInputMuted?: (muted: boolean) => void
 }
 
 export async function startMeetingCapture(
@@ -207,12 +209,12 @@ async function startPhraseCapture(
       audio: { suppressLocalAudioPlayback: muteOriginal },
       selfBrowserSurface: 'exclude',
     } as DisplayMediaStreamOptions) : await navigator.mediaDevices.getUserMedia({
-      audio: { ...(deviceId ? { deviceId: { exact: deviceId } } : {}), channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      audio: { ...(deviceId ? { deviceId: { exact: deviceId } } : {}), channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: false,
     })
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'NotAllowedError') throw new Error(mode === 'meeting' ? 'Tab sharing was denied. Choose the meeting tab and allow audio sharing.' : 'Microphone access was denied. Allow microphone access in browser site settings and try again.')
-    if (mode === 'microphone' && cause instanceof DOMException && cause.name === 'NotFoundError') throw new Error('The selected microphone is unavailable. Choose another input device.')
+    if (mode === 'microphone' && cause instanceof DOMException && cause.name === 'NotFoundError') throw new Error(deviceId ? 'The selected microphone is unavailable. Choose another input device.' : 'No microphone is available. Connect one and try again.')
     if (mode === 'microphone' && cause instanceof DOMException && cause.name === 'NotReadableError') throw new Error('The microphone could not be opened. Check device connections and other applications.')
     throw cause
   }
@@ -222,6 +224,7 @@ async function startPhraseCapture(
   let node: AudioWorkletNode | null = null
   let stopped = false
   let paused = true
+  let inputMuted = false
   let lastActivityAt = -Infinity
   let captureStartedAtMs: number | null = null
   const cleanup = async () => {
@@ -266,7 +269,7 @@ async function startPhraseCapture(
         segmenter.reset()
         onDroppedSamples?.(block.droppedSamples, discardedPhrase, block.overflowEvents ?? 0)
       }
-      if (!paused && block?.samples.length) {
+      if (!paused && !inputMuted && block?.samples.length) {
         const audioTime = block.capturedAtAudioTime
         const now = performance.now()
         const capturedAtMs = audioTime !== undefined && Number.isFinite(context!.currentTime)
@@ -291,6 +294,14 @@ async function startPhraseCapture(
       pause: () => { paused = true; segmenter.reset(); onActivity?.(0) },
       resume: () => { if (!stopped) { if (captureStartedAtMs === null) captureStartedAtMs = performance.now(); paused = false } },
       stop: cleanup,
+      setInputMuted: (muted) => {
+        if (mode !== 'microphone' || stopped) return
+        if (inputMuted === muted) return
+        inputMuted = muted
+        audioTrack.enabled = !muted
+        segmenter.reset()
+        onActivity?.(0)
+      },
       setOriginalMuted: async (muted) => {
         if (!supported || stopped) return false
         try {

@@ -2,6 +2,8 @@
 
 TalkBuddy is a browser-first speech translation application with a FastAPI backend and a React frontend. The backend provides async PostgreSQL, cookie authentication, Groq transcription and translation, WebSocket phrase translation, optional Azure speech generation, and opt-in text history. The frontend offers a microphone translator and a user-authorized meeting-tab listener with local captions and speech playback.
 
+The interpreter also offers [explicit AI meeting summaries and transcript Q&A](docs/PHASE_22_AI_MEETING_SUMMARIES.md) from finalized captions. These requests send selected transcript text to Groq only after a user clicks Generate or Ask; reports stay in browser memory and are not saved to History.
+
 **The browser product requires no desktop bridge, VB-CABLE, Python desktop process, or Windows audio device.** The separate [Windows desktop bridge](desktop_bridge/README.md) is an optional experimental integration. It does not affect browser translation. TalkBuddy does not inject translated audio into Google Meet, Zoom, or other calling applications. The [ten-language registry](shared/languages.json) drives backend validation and frontend selectors; browser speech requires a matching installed voice, while Azure speech is optional and requires backend credentials.
 
 ## Requirements

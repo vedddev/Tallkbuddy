@@ -39,6 +39,7 @@ from app.history.service import (
     require_saving_allowed,
     save_translation,
 )
+from app.glossary.service import GlossaryTerm, load_entries, matched_guidance
 from app.ws.audio import InvalidAudioChunk, validate_interim_wav, validate_wav_chunk
 from app.ws.limits import ConnectionRegistry
 from app.ws.protocol import (
@@ -292,6 +293,7 @@ async def _process_chunk(
     chunk_id: int,
     settings: Settings,
     request_id: UUID | None,
+    glossary_entries: list[GlossaryTerm],
 ) -> bool:
     began = perf_counter()
     transcription_time_ms: int | None = None
@@ -368,8 +370,12 @@ async def _process_chunk(
                 translated_text = transcription.text
                 translation_time_ms = 0
             else:
+                glossary = matched_guidance(
+                    glossary_entries, transcription.text, start.target_language, source_for_translation
+                )
                 translation = await service.translate(
-                    transcription.text, start.target_language, source_language=source_for_translation
+                    transcription.text, start.target_language, source_language=source_for_translation,
+                    **({"glossary": glossary} if glossary else {}),
                 )
                 translated_text = translation.translated_text
                 translation_time_ms = max(0, int((perf_counter() - translation_began) * 1000))
@@ -492,6 +498,7 @@ async def translate_websocket(
         interim_count = 0
         last_interim_at = -float("inf")
         latest_interim_revision: dict[UUID, int] = {}
+        glossary_entries: list[GlossaryTerm] = []
         async with AsyncExitStack() as stack:
             while True:
                 try:
@@ -578,6 +585,15 @@ async def translate_websocket(
                                 if not await _history_error(websocket, exc):
                                     return
                                 continue
+                        try:
+                            glossary_entries = await load_entries(db, user_id)
+                            await db.rollback()
+                        except SQLAlchemyError as exc:
+                            await db.rollback()
+                            logger.warning("WebSocket glossary load failed (%s)", type(exc).__name__)
+                            await _error(websocket, "storage_unavailable", "Glossary unavailable", False)
+                            await _close(websocket, 1011)
+                            return
                         try:
                             service = await stack.enter_async_context(
                                 ai_service_context(settings, websocket.app.state.ai_provider_slots)
@@ -741,7 +757,8 @@ async def translate_websocket(
                 chunk_context_token = chunk_id_context.set(chunk_id)
                 try:
                     if not await _process_chunk(
-                        websocket, db, token, user_id, service, start, audio, chunk_id, settings, request_id
+                        websocket, db, token, user_id, service, start, audio, chunk_id, settings,
+                        request_id, glossary_entries,
                     ):
                         return
                 finally:

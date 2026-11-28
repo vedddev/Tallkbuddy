@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, LogOut, Moon, Sun } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { LanguageSelect } from '../components/LanguageSelect'
+import { GlossarySettings } from '../components/GlossarySettings'
 import { PageHeading } from '../components/PageHeading'
 import { Button, Card, ErrorMessage, LoadingState, StatusIndicator } from '../components/ui/Primitives'
 import { useAuth } from '../contexts/AuthContext'
@@ -20,6 +21,7 @@ export function SettingsPage() {
   const [retry, setRetry] = useState(0)
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
   const [signingOut, setSigningOut] = useState(false)
+  const [glossaryOpen, setGlossaryOpen] = useState(false)
   const { theme, toggle } = useTheme()
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -67,5 +69,7 @@ export function SettingsPage() {
       {preferences && <div className="flex items-center justify-end gap-3">{saved && <span role="status" aria-label="Saved" className="inline-flex items-center gap-1 text-xs text-[var(--color-success)]"><Check size={15} />Saved</span>}<Button variant="primary" busy={saving} onClick={() => void save()}>Save changes</Button></div>}
     </div><div className="min-w-0 space-y-4"><Card className="p-5"><h2 className="text-sm font-semibold">Appearance</h2><p className="mt-1 text-xs text-muted">Theme changes are saved on this device.</p><div className="mt-5 grid grid-cols-2 gap-2"><button type="button" onClick={theme === 'dark' ? toggle : undefined} aria-pressed={theme === 'light'} className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-3 text-sm font-medium transition-colors duration-150 ${theme === 'light' ? 'border-accent bg-raised text-accent' : 'border-line text-muted hover:bg-raised'}`}><Sun size={16} />Light</button><button type="button" onClick={theme === 'light' ? toggle : undefined} aria-pressed={theme === 'dark'} className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-3 text-sm font-medium transition-colors duration-150 ${theme === 'dark' ? 'border-accent bg-raised text-accent' : 'border-line text-muted hover:bg-raised'}`}><Moon size={16} />Dark</button></div></Card>
       <Card className="p-5"><h2 className="text-sm font-semibold">Account</h2><p className="mt-1 text-xs text-muted">Your signed-in TalkBuddy account.</p><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-xs text-muted">Name</dt><dd className="mt-1 break-words font-medium">{user?.name || 'Unavailable'}</dd></div><div><dt className="text-xs text-muted">Email</dt><dd className="mt-1 break-all font-medium">{user?.email || 'Unavailable'}</dd></div></dl><Button className="mt-5" onClick={() => void signOut()} busy={signingOut}><LogOut size={16} />Sign out</Button></Card></div></div>}
+    <div className="mt-4"><Button type="button" aria-expanded={glossaryOpen} onClick={() => setGlossaryOpen((value) => !value)}>{glossaryOpen ? 'Hide glossary' : 'Manage glossary'}</Button></div>
+    {glossaryOpen && <div className="mt-4"><GlossarySettings /></div>}
   </>
 }

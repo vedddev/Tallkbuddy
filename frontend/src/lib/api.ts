@@ -1,4 +1,5 @@
-import type { Language, Page, Preferences, SessionDetail, TranslationSession, User } from './types'
+import type { GlossaryEntry, Language, Page, Preferences, SessionDetail, TranslationSession, User } from './types'
+import type { MeetingAnswer, MeetingReport, MeetingSnapshot } from './meetingIntelligence'
 
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim()
 export const apiBase = configuredBase || window.location.origin
@@ -15,7 +16,7 @@ export function csrfToken(cookieString: string): string | null {
   return pair ? decodeURIComponent(pair.slice('talkbuddy_csrf='.length)) : null
 }
 
-type RequestOptions = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; headers?: Record<string, string> }
+type RequestOptions = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method || 'GET'
@@ -33,8 +34,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       credentials: 'include',
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
     })
-  } catch {
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
     throw new ApiError(0, 'Cannot reach TalkBuddy. Check your connection and try again.')
   }
   if (response.status === 204) return undefined as T
@@ -59,17 +62,27 @@ export const api = {
   logout: () => apiRequest<{ message: string }>('/api/auth/logout', { method: 'POST' }),
   preferences: () => apiRequest<Preferences>('/api/preferences'),
   updatePreferences: (updates: Partial<Preferences>) => apiRequest<Preferences>('/api/preferences', { method: 'PATCH', body: updates }),
+  glossary: (offset = 0, limit = 50) => apiRequest<Page<GlossaryEntry>>(`/api/glossary?offset=${offset}&limit=${limit}`),
+  addGlossary: (entry: Pick<GlossaryEntry, 'source_term' | 'preferred_translation' | 'source_language' | 'target_language' | 'case_sensitive'>) =>
+    apiRequest<GlossaryEntry>('/api/glossary', { method: 'POST', body: entry }),
+  updateGlossary: (id: string, entry: Pick<GlossaryEntry, 'source_term' | 'preferred_translation' | 'source_language' | 'target_language' | 'case_sensitive'>) =>
+    apiRequest<GlossaryEntry>(`/api/glossary/${id}`, { method: 'PATCH', body: entry }),
+  deleteGlossary: (id: string) => apiRequest<void>(`/api/glossary/${id}`, { method: 'DELETE' }),
   createSession: (source_language: string, target_language: Language) => apiRequest<TranslationSession>('/api/translation-sessions', { method: 'POST', body: { source_language, target_language } }),
   endSession: (id: string) => apiRequest<TranslationSession>(`/api/translation-sessions/${id}/end`, { method: 'POST' }),
   history: (offset = 0, limit = 20) => apiRequest<Page<TranslationSession>>(`/api/history?offset=${offset}&limit=${limit}&order=newest`),
   session: (id: string, offset = 0, limit = 50) => apiRequest<SessionDetail>(`/api/history/${id}?offset=${offset}&limit=${limit}&order=oldest`),
   deleteSession: (id: string) => apiRequest<void>(`/api/history/${id}`, { method: 'DELETE' }),
   clearHistory: () => apiRequest<{ deleted_sessions: number }>('/api/history', { method: 'DELETE' }),
-  translateText: (text: string, target_language: Language, session_id?: string) => apiRequest<{
+  translateText: (text: string, target_language: Language, session_id?: string, source_language?: Language) => apiRequest<{
     original_text: string; translated_text: string; target_language: Language; saved?: boolean; message_id?: string
   }>('/api/ai/translate', {
     method: 'POST',
     headers: session_id ? { 'Idempotency-Key': crypto.randomUUID() } : undefined,
-    body: { text, target_language, save_history: Boolean(session_id), ...(session_id ? { session_id } : {}) },
+    body: { text, target_language, save_history: Boolean(session_id), ...(session_id ? { session_id } : {}), ...(source_language ? { source_language } : {}) },
   }),
+  summarizeMeeting: (snapshot: MeetingSnapshot, summary_language: Language, signal?: AbortSignal) =>
+    apiRequest<MeetingReport>('/api/meetings/summarize', { method: 'POST', body: { ...snapshot, summary_language }, signal }),
+  askMeeting: (snapshot: MeetingSnapshot, question: string, answer_language: Language, signal?: AbortSignal) =>
+    apiRequest<MeetingAnswer>('/api/meetings/ask', { method: 'POST', body: { ...snapshot, question, answer_language }, signal }),
 }

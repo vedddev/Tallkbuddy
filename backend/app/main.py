@@ -17,6 +17,8 @@ from app.ai.service import AIProviderTimeout, AIServiceError
 from app.api.ai import router as ai_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.glossary import router as glossary_router
+from app.api.meetings import router as meetings_router
 from app.api.history import router as history_router
 from app.api.preferences import router as preferences_router
 from app.api.translation_sessions import router as translation_sessions_router
@@ -26,6 +28,7 @@ from app.core.observability import OperationalMetrics, request_id_context
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.session import DatabaseConfigurationError, get_engine
 from app.history.service import HistoryError
+from app.glossary.service import GlossaryError
 from app.ws.limits import ConnectionRegistry
 from app.ws.translate import router as websocket_router
 
@@ -57,6 +60,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     }
     application.state.websocket_connections = ConnectionRegistry(settings.ws_max_connections_per_user)
     application.state.ai_provider_slots = asyncio.Semaphore(settings.ai_max_concurrent_provider_calls)
+    application.state.meeting_limiter = SlidingWindowRateLimiter(settings.meeting_rate_limit, settings.meeting_rate_window_seconds)
+    application.state.meeting_lock = asyncio.Lock()
+    application.state.meeting_active = set()
 
     @application.middleware("http")
     async def observe_http(request: Request, call_next):
@@ -100,6 +106,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def history_error_handler(_request: Request, exc: HistoryError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.public_detail})
 
+    @application.exception_handler(GlossaryError)
+    async def glossary_error_handler(_request: Request, exc: GlossaryError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.public_detail})
+
     @application.exception_handler(SQLAlchemyError)
     async def database_operation_error_handler(_request: Request, exc: SQLAlchemyError) -> JSONResponse:
         logging.getLogger(__name__).warning("Database operation failed (%s)", type(exc).__name__)
@@ -115,6 +125,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(auth_router, prefix="/api")
     application.include_router(ai_router, prefix="/api")
     application.include_router(preferences_router, prefix="/api")
+    application.include_router(glossary_router, prefix="/api")
+    application.include_router(meetings_router, prefix="/api")
     application.include_router(translation_sessions_router, prefix="/api")
     application.include_router(history_router, prefix="/api")
     application.include_router(websocket_router)

@@ -97,3 +97,22 @@ it('plays Azure WAV first and falls back to browser only if Azure never started'
   queue.stop()
   expect(spoken[0].onend).toBeNull()
 })
+
+it('reports actual audible playback boundaries and releases suppression after browser failure or stop', () => {
+  const { engine, spoken } = synth(['hi-IN'])
+  const audible: boolean[] = []
+  const queue = new AutoSpeechQueue(engine, vi.fn(), vi.fn(), vi.fn(), vi.fn(), (value) => audible.push(value))
+  queue.disableAzure()
+  queue.addResult(1, 'Hello', 'hi', 1)
+  expect(audible).toEqual([])
+  spoken[0].onstart?.()
+  expect(audible).toEqual([true])
+  spoken[0].onerror?.()
+  expect(audible).toEqual([true, false])
+  queue.addResult(2, 'Again', 'hi', 1)
+  spoken[1].onstart?.()
+  queue.stop()
+  expect(audible).toEqual([true, false, true, false])
+  spoken[1].onend?.()
+  expect(audible).toEqual([true, false, true, false])
+})

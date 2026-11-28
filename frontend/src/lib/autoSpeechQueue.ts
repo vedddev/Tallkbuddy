@@ -21,14 +21,16 @@ export class AutoSpeechQueue {
     private onStatus: (status: PlaybackStatus, queued: number) => void,
     private onTiming: (event: PlaybackTimingEvent | { type: 'azure_started'; chunkId: number; startedAtMs: number; queueWaitMs: number; playbackStartDelayMs: number }) => void,
     private onFailure: () => void = () => undefined,
+    private onAudibleChange: (audible: boolean) => void = () => undefined,
   ) {
     this.browser = synth?.getVoices ? new SpeechQueue(synth, () => undefined, (state) => this.onStatus(state, this.pending.length),
-      (event) => { if (event.type === 'started') this.onProvider('browser'); onTiming(event) },
-      (id, started, failed) => { if (this.active?.id !== id) return; if (failed) { this.onFailure(); this.onProvider('captions', started ? 'Browser speech stopped unexpectedly. Captions remain available.' : 'Browser speech could not start. Captions remain available.') } this.finish() }) : null
+      (event) => { if (event.type === 'started') { this.onProvider('browser'); this.onAudibleChange(true) } onTiming(event) },
+      (id, started, failed) => { if (this.active?.id !== id) return; this.onAudibleChange(false); if (failed) { this.onFailure(); this.onProvider('captions', started ? 'Browser speech stopped unexpectedly. Captions remain available.' : 'Browser speech could not start. Captions remain available.') } this.finish() }) : null
     this.generated = new GeneratedSpeechQueue((state) => this.onStatus(state, this.pending.length), () => this.onFailure(),
-      (id, startedAtMs, queueWaitMs, playbackStartDelayMs) => { this.onProvider('azure'); this.onTiming({ type: 'azure_started', chunkId: id, startedAtMs, queueWaitMs, playbackStartDelayMs }) },
+      (id, startedAtMs, queueWaitMs, playbackStartDelayMs) => { this.onProvider('azure'); this.onAudibleChange(true); this.onTiming({ type: 'azure_started', chunkId: id, startedAtMs, queueWaitMs, playbackStartDelayMs }) },
       (id, started, failed) => {
         if (this.active?.id !== id) return
+        this.onAudibleChange(false)
         if (failed && !started) { this.active.azureFailed = true; this.tryBrowser(this.active) }
         else this.finish()
       })
@@ -59,8 +61,8 @@ export class AutoSpeechQueue {
   }
   pause(): void { this.paused = true; this.browser?.pause(); this.generated.pause(); this.onStatus('paused', this.pending.length) }
   resume(): void { this.paused = false; this.browser?.resume(); this.generated.resume(); this.next(); if (this.active && !this.active.dispatched) this.dispatch(this.active) }
-  stop(): void { this.stopped = true; this.pending = []; this.active = null; this.browser?.stop(); this.generated.stop(); this.onStatus('idle', 0) }
-  mute(): void { this.pending = []; this.active = null; this.browser?.stop(); this.generated.stop(); this.onStatus('idle', 0) }
+  stop(): void { this.stopped = true; this.pending = []; this.active = null; this.browser?.stop(); this.generated.stop(); this.onAudibleChange(false); this.onStatus('idle', 0) }
+  mute(): void { this.pending = []; this.active = null; this.browser?.stop(); this.generated.stop(); this.onAudibleChange(false); this.onStatus('idle', 0) }
 
   private next(): void {
     if (this.active || this.paused || this.stopped) return

@@ -51,11 +51,14 @@ class HistorySessionEnded(HistoryError):
     public_detail = "Translation session has ended"
 
 
-def fingerprint_text(text: str, target_language: str) -> str:
+def fingerprint_text(text: str, target_language: str, source_language: str | None = None) -> str:
     digest = hashlib.sha256()
     digest.update(b"text\x00")
     digest.update(target_language.encode("utf-8"))
     digest.update(b"\x00")
+    if source_language:
+        digest.update(source_language.encode("utf-8"))
+        digest.update(b"\x00")
     digest.update(text.encode("utf-8"))
     return digest.hexdigest()
 

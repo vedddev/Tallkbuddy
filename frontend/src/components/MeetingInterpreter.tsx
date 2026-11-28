@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { LanguageSelect } from './LanguageSelect'
 import { LatencyDiagnostics } from './LatencyDiagnostics'
 import { TranscriptExportControls } from './TranscriptExportControls'
+import { MeetingIntelligence } from './MeetingIntelligence'
 import { Button, Card, ErrorMessage, StatusIndicator } from './ui/Primitives'
 import { api } from '../lib/api'
 import { languageByCode } from '../lib/languageRegistry'
@@ -43,12 +44,12 @@ function phraseTime(value: number) {
   return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(value)
 }
 
-function socketErrorMessage(message: Extract<SocketMessage, { type: 'error' }>): string {
+function socketErrorMessage(message: Extract<SocketMessage, { type: 'error' }>, mode: 'meeting' | 'microphone'): string {
   if (message.code === 'provider_timeout' || message.code === 'processing_timeout') return 'Translation timed out. Try a shorter phrase and retry.'
   if (message.code === 'provider_unavailable' || message.code === 'provider_error') return 'AI translation is temporarily unavailable. Wait a moment and try again.'
   if (message.code === 'session_invalid' || message.code === 'session_check_failed') return 'Your session is no longer valid. Sign in again.'
-  if (message.code === 'no_speech') return 'No clear speech was detected. Check that the shared tab has audio.'
-  if (message.code === 'invalid_audio') return 'The audio chunk was invalid. Stop and share the meeting tab again.'
+  if (message.code === 'no_speech') return mode === 'microphone' ? 'No clear speech was detected. Check the microphone input level and try again.' : 'No clear speech was detected. Check that the shared tab has audio.'
+  if (message.code === 'invalid_audio') return mode === 'microphone' ? 'The audio phrase was invalid. Stop and restart microphone capture.' : 'The audio chunk was invalid. Stop and share the meeting tab again.'
   if (message.code === 'unsupported_language') return 'This language is unavailable. Stop and choose another language.'
   if (message.code === 'chunk_limit') return 'This connection reached its phrase limit. Stop and start a new session.'
   if (message.code === 'audio_too_large') return 'A phrase was too large. Try speaking in shorter phrases.'
@@ -89,6 +90,9 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
   const [interim, setInterim] = useState<InterimCaption | null>(null)
   const [muteOriginal, setMuteOriginal] = useState(false)
   const [muteTranslated, setMuteTranslated] = useState(false)
+  const [muteMicrophone, setMuteMicrophone] = useState(false)
+  const [suppressFeedback, setSuppressFeedback] = useState(false)
+  const [playbackAudible, setPlaybackAudible] = useState(false)
   const [speechProvider, setSpeechProvider] = useState<SpeechProvider>('captions')
   const [deviceId, setDeviceId] = useState('')
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([])
@@ -117,6 +121,9 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
   const [playbackFailures, setPlaybackFailures] = useState(0)
   const [queueDepth, setQueueDepth] = useState(0)
   const captureRef = useRef<MeetingCapture | null>(null)
+  const microphoneMutedRef = useRef(false)
+  const feedbackEnabledRef = useRef(false)
+  const playbackAudibleRef = useRef(false)
   const socketRef = useRef<TranslationSocket | null>(null)
   const speechRef = useRef<AutoSpeechQueue | null>(null)
   const audioIdsRef = useRef(new Map<number, number>())
@@ -150,17 +157,6 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
   }, [])
 
   useEffect(() => {
-    if (mode !== 'microphone' || !navigator.mediaDevices?.enumerateDevices) return
-    let live = true
-    const refresh = () => { void navigator.mediaDevices.enumerateDevices().then((devices) => {
-      if (live) setMicrophones(devices.filter((device) => device.kind === 'audioinput'))
-    }).catch(() => { if (live) setNotice('Microphone list is unavailable. You can still try the browser default input.') }) }
-    refresh()
-    navigator.mediaDevices.addEventListener?.('devicechange', refresh)
-    return () => { live = false; navigator.mediaDevices.removeEventListener?.('devicechange', refresh) }
-  }, [mode])
-
-  useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
@@ -181,6 +177,8 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
     pausedRef.current = false
     setStatus('stopping')
     setActivity(0)
+    playbackAudibleRef.current = false
+    setPlaybackAudible(false)
     setProcessing(false)
     setInterim(null)
     activeInterimPhraseRef.current = null
@@ -203,6 +201,33 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
     if (sessionId) await api.endSession(sessionId).catch(() => setNotice('Could not close the saved session. You can manage it in History.'))
     onActiveChange(false)
     if (mountedRef.current) setStatus(finalStatus)
+  }
+
+  useEffect(() => {
+    if (mode !== 'microphone' || !navigator.mediaDevices?.enumerateDevices) return
+    let live = true
+    const refresh = (checkDisconnected = false) => { void navigator.mediaDevices.enumerateDevices().then((devices) => {
+      if (!live) return
+      const inputs = devices.filter((device) => device.kind === 'audioinput')
+      setMicrophones(inputs)
+      // Device IDs may be hidden before permission. A selected input that disappears
+      // during an active session must never be replaced by the browser default.
+      if (checkDisconnected && deviceId && inputs.some((device) => device.deviceId) && !inputs.some((device) => device.deviceId === deviceId)) {
+        setNotice('The selected microphone disconnected. Choose an available input device and start again.')
+        if (captureRef.current) void stop(false, 'disconnected')
+        else setDeviceId('')
+      }
+    }).catch(() => { if (live) setNotice('Microphone list is unavailable. You can still try the browser default input.') }) }
+    refresh()
+    const onDeviceChange = () => refresh(true)
+    navigator.mediaDevices.addEventListener?.('devicechange', onDeviceChange)
+    return () => { live = false; navigator.mediaDevices.removeEventListener?.('devicechange', onDeviceChange) }
+  // Device inventory is refreshed when permission state or selected device changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, deviceId, status])
+
+  const applyMicrophoneMute = () => {
+    captureRef.current?.setInputMuted?.(microphoneMutedRef.current || (feedbackEnabledRef.current && playbackAudibleRef.current))
   }
 
   const connect = async (generation: number) => {
@@ -260,7 +285,7 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
           setProcessing(false)
           setInterim(null)
           setProcessingErrors((count) => count + 1)
-          setError(socketErrorMessage(message))
+          setError(socketErrorMessage(message, mode))
           if (timing?.capture?.phraseId) {
             finalizedPhraseIdsRef.current.add(timing.capture.phraseId)
             setInterim((current) => current?.phraseId === timing.capture?.phraseId ? null : current)
@@ -379,6 +404,7 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
     ) : await startMicrophoneCapture(onChunk, onEnded, onDrop, deviceId || undefined, onActivity, onDroppedSamples, ...(interimRequested ? [onInterim] : []))
     if (generation !== generationRef.current || !mountedRef.current) { await capture.stop(); return null }
     captureRef.current = capture
+    if (mode === 'microphone') applyMicrophoneMute()
     onActiveChange(true)
     if (mode === 'meeting' && muteOriginal && !capture.originalMuteSupported) {
       setMuteOriginal(false)
@@ -439,6 +465,12 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
           event.type === 'prepared' ? { ...item, browserPreparationMs: event.preparationMs } :
             { ...item, queueWaitMs: event.queueWaitMs, playbackStartDelayMs: event.playbackStartDelayMs, totalMs: durationMs(item.speechEndAtMs, event.startedAtMs) })) },
         () => { if (mountedRef.current) setPlaybackFailures((count) => count + 1) },
+        (audible) => {
+          if (generation !== generationRef.current || !mountedRef.current) return
+          playbackAudibleRef.current = audible
+          setPlaybackAudible(audible)
+          if (mode === 'microphone') applyMicrophoneMute()
+        },
       )
       await connect(generation)
       if (generation !== generationRef.current) { socketRef.current?.close(); return }
@@ -479,6 +511,18 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
     }
   }
 
+  const toggleMicrophoneMute = (checked: boolean) => {
+    microphoneMutedRef.current = checked
+    setMuteMicrophone(checked)
+    applyMicrophoneMute()
+  }
+
+  const toggleFeedbackSuppression = (checked: boolean) => {
+    feedbackEnabledRef.current = checked
+    setSuppressFeedback(checked)
+    applyMicrophoneMute()
+  }
+
   const sessionActive = !['idle', 'error', 'disconnected'].includes(status)
   const interpreting = ['connecting', 'listening', 'paused', 'reconnecting', 'stopping'].includes(status)
   const voiceAvailable = Boolean(window.speechSynthesis && typeof window.speechSynthesis.getVoices === 'function' && voiceForLanguage(voices, target))
@@ -492,19 +536,28 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
       : 'Disconnected'
 
   return <section id="meeting" className="min-w-0 space-y-5" aria-label={mode === 'meeting' ? 'Meeting interpreter' : 'Microphone translator'}>
-    <div className="flex flex-wrap gap-2" aria-label="Audio source"><Link to="/microphone" aria-current={mode === 'microphone' ? 'page' : undefined} className={mode === 'microphone' ? 'btn-primary' : 'btn-secondary'}><Mic2 size={16} />Microphone Translator</Link><Link to="/meeting" aria-current={mode === 'meeting' ? 'page' : undefined} className={mode === 'meeting' ? 'btn-primary' : 'btn-secondary'}><Radio size={16} />Meeting Listener</Link></div>
+    <nav className="flex flex-wrap gap-2" aria-label="Audio source"><Link to="/microphone" aria-current={mode === 'microphone' ? 'page' : undefined} className={mode === 'microphone' ? 'btn-primary' : 'btn-secondary'}><Mic2 size={16} />Microphone</Link><Link to="/meeting" aria-current={mode === 'meeting' ? 'page' : undefined} className={mode === 'meeting' ? 'btn-primary' : 'btn-secondary'}><Radio size={16} />Browser Tab Audio</Link></nav>
     <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="eyebrow">{mode === 'meeting' ? 'LOCAL MEETING LISTENER' : 'BROWSER MICROPHONE TRANSLATOR'}</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{mode === 'meeting' ? 'Meeting Interpreter' : 'Microphone Translator'}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{mode === 'meeting' ? 'Share the meeting browser tab with audio.' : 'Speak into the microphone you authorize.'} Complete phrases appear as captions and translated speech plays on this device only. Nothing is broadcast into a calling app.</p></div><div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2"><StatusIndicator label={statusLabel} tone={status === 'error' || status === 'disconnected' ? 'danger' : status === 'listening' ? 'success' : 'neutral'} /><span className="h-4 w-px bg-line" aria-hidden="true" /><StatusIndicator label={['listening', 'paused'].includes(status) ? 'Connected' : status === 'connecting' || status === 'reconnecting' ? 'Connecting' : 'Offline'} tone={['listening', 'paused'].includes(status) ? 'success' : 'neutral'} /></div></div>
 
     <Card className="p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">Session setup</h2><p className="mt-1 text-xs text-muted">{sourceName} → {targetName} · Text translation available</p></div><StatusIndicator label={speechProvider === 'azure' ? 'Azure speech playing' : speechProvider === 'browser' ? 'Browser speech playing' : voiceAvailable ? `${targetName} browser voice available` : 'Captions available'} tone={speechProvider === 'captions' && !voiceAvailable ? 'warning' : 'success'} /></div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2"><LanguageSelect id="meeting-source" label={mode === 'meeting' ? 'Meeting language' : 'Spoken language'} value={source} onChange={setSource} allowAuto disabled={interpreting} /><LanguageSelect id="meeting-target" label="Interpret" value={target} onChange={(value) => setTarget(value as Language)} disabled={interpreting} /></div>
-      {mode === 'microphone' && <div className="mt-4"><label htmlFor="microphone-device" className="mb-1 block text-xs font-medium">Microphone</label><select id="microphone-device" value={deviceId} disabled={sessionActive} onChange={(event) => setDeviceId(event.target.value)} className="input w-full max-w-md"><option value="">Browser default microphone</option>{microphones.filter((device) => device.deviceId).map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label || 'Microphone (grant permission to see name)'}</option>)}</select><p className="mt-1 text-xs text-muted">Microphone permission is requested only when you press Start. Device names may appear after permission.</p></div>}
+      {mode === 'microphone' && <div className="mt-4">
+        <label htmlFor="microphone-device" className="mb-1 block text-xs font-medium">Microphone device</label>
+        <select id="microphone-device" value={deviceId} disabled={sessionActive} onChange={(event) => setDeviceId(event.target.value)} className="input w-full max-w-md">
+          <option value="">Browser default microphone</option>
+          {microphones.filter((device) => device.deviceId).map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Microphone ${index + 1} (grant permission to see name)`}</option>)}
+        </select>
+        <p className="mt-1 text-xs text-muted">Microphone permission is requested only when you press Start. Device names may appear after permission.</p>
+        <p role="status" className="mt-1 text-xs text-muted">Microphone: {status === 'permission' ? 'Requesting permission' : ['listening', 'paused', 'connecting', 'reconnecting'].includes(status) && captureRef.current ? muteMicrophone ? 'Muted' : suppressFeedback && playbackAudible ? 'Suppressed during translated speech' : 'Connected' : status === 'disconnected' ? 'Disconnected' : microphones.length ? 'Available' : 'Device list hidden or empty'}</p>
+      </div>}
       <p className="mt-4 text-xs text-muted">Translated speech: Azure when enabled on the server, then a matching browser voice, then captions only. Active provider: {speechProvider === 'azure' ? 'Azure' : speechProvider === 'browser' ? 'Browser' : 'Captions only'}.</p>
       {interpreting && <p className="mt-2 text-xs text-muted">Stop the session to change languages.</p>}
       {!voiceAvailable && <p className="mt-2 text-xs text-[var(--color-warning)]">A compatible browser voice is unavailable. If Azure is also unavailable, translated captions will continue without speech.</p>}
       <div className="mt-5 grid gap-3 sm:grid-cols-2">{mode === 'meeting' && <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm"><input type="checkbox" checked={muteOriginal} disabled={Boolean(captureRef.current && !captureRef.current.originalMuteSupported)} onChange={(event) => void toggleOriginalMute(event.target.checked)} className="mt-0.5 accent-accent" /><span><span className="block font-medium">Mute original tab audio</span><span className="block text-xs leading-5 text-muted">Available only when your browser supports it.</span></span></label>}<label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm"><input type="checkbox" checked={saveHistory} disabled={interpreting || !preferences?.save_history_enabled} onChange={(event) => setSaveHistory(event.target.checked)} className="mt-0.5 accent-accent" /><span><span className="block font-medium">Save translated text</span><span className="block text-xs leading-5 text-muted">Off by default. {preferences?.save_history_enabled ? 'Opt in for this session.' : <>Enable in <Link className="text-accent underline" to="/settings">Settings</Link> first.</>}</span></span></label><label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm"><input type="checkbox" checked={muteTranslated} onChange={(event) => { setMuteTranslated(event.target.checked); if (event.target.checked) speechRef.current?.mute(); else if (status === 'listening') speechRef.current?.resume() }} className="mt-0.5 accent-accent" /><span><span className="block font-medium">Mute translated speech</span><span className="block text-xs leading-5 text-muted">Captions continue; queued speech stops.</span></span></label></div>
+      {mode === 'microphone' && <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm"><input type="checkbox" checked={muteMicrophone} onChange={(event) => toggleMicrophoneMute(event.target.checked)} className="mt-0.5 accent-accent" /><span><span className="block font-medium">Mute microphone</span><span className="block text-xs leading-5 text-muted">Stop capturing phrases until unmuted.</span></span></label><label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm"><input type="checkbox" checked={suppressFeedback} onChange={(event) => toggleFeedbackSuppression(event.target.checked)} className="mt-0.5 accent-accent" /><span><span className="block font-medium">Suppress microphone during translated speech</span><span className="block text-xs leading-5 text-muted">Reduces feedback, but speech during playback may be missed.</span></span></label></div>}
       {interimFeatureAvailable() && <label className="mt-3 flex items-start gap-2 rounded-md border border-line p-3 text-sm"><input type="checkbox" checked={interimRequested} disabled={sessionActive} onChange={(event) => setInterimRequested(event.target.checked)} className="mt-0.5 accent-accent" /><span><span className="block font-medium">Experimental interim captions</span><span className="block text-xs leading-5 text-muted">Off by default. Extra Whisper requests increase API usage; provisional text may change. Final captions remain authoritative.</span></span></label>}
       <div className="mt-5 flex flex-wrap gap-2">{mode === 'meeting' && <Button type="button" onClick={() => void shareTab()} disabled={sessionActive || microphoneActive} className="w-full sm:w-auto"><Radio size={16} />Share browser tab with audio</Button>}<Button type="button" variant="primary" onClick={() => void start()} disabled={!['idle', 'error', 'disconnected', 'shared'].includes(status) || (mode === 'meeting' && microphoneActive)} className="w-full sm:w-auto"><Headphones size={16} />Start interpretation</Button><Button type="button" onClick={togglePause} disabled={status !== 'listening' && status !== 'paused'} className="flex-1 sm:flex-none">{status === 'paused' ? <Play size={16} /> : <Pause size={16} />}{status === 'paused' ? 'Resume' : 'Pause'}</Button><Button type="button" onClick={() => void stop()} disabled={!sessionActive || status === 'stopping'} className="flex-1 sm:flex-none"><Square size={15} />Stop session</Button><Button type="button" onClick={() => { setResults([]); setInterim(null); activeInterimPhraseRef.current = null; socketRef.current?.cancelInterim(); setTimings([]); exportCountRef.current = 0; setExportTruncated(0) }} disabled={!results.length && !interim} className="w-full sm:w-auto">Clear captions</Button></div>
-      <p className="mt-3 text-xs leading-5 text-muted">{mode === 'meeting' ? 'Choose a browser tab and enable “Share tab audio” in the permission prompt. TalkBuddy cannot capture another tab without your approval.' : 'Choose a microphone above, then press Start to request permission. Use headphones to reduce feedback.'} Audio is processed but not saved by default.</p>
+      <p className="mt-3 text-xs leading-5 text-muted">{mode === 'meeting' ? 'Choose a browser tab and enable “Share tab audio” in the permission prompt. TalkBuddy cannot capture another tab without your approval.' : 'Choose a microphone above, then press Start to request permission. Headphones are recommended; browser echo cancellation cannot guarantee feedback prevention.'} Audio is processed but not saved by default.</p>
       <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-line pt-4 text-xs text-muted"><span className="flex items-center gap-2"><AudioLines size={15} />Audio activity</span><div role="meter" aria-label="Captured audio activity" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(activity * 100)} className="h-1.5 w-32 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-accent transition-[width] duration-150" style={{ width: `${Math.round(activity * 100)}%` }} /></div><span>{activity > 0 && status === 'listening' ? 'Audio detected' : status === 'paused' ? 'Paused' : 'Waiting for audio'}</span><span className="flex items-center gap-1.5 sm:ml-auto">{playback === 'playing' ? <Volume2 size={15} /> : <VolumeX size={15} />}{muteTranslated ? 'Translated speech muted' : playback === 'playing' ? `Playing ${speechProvider} speech${queuedSpeech ? ` · ${queuedSpeech} queued` : ''}` : playback === 'paused' ? 'Playback paused' : voiceAvailable ? 'Playback idle' : 'Captions only if Azure is unavailable'}</span></div>
     </Card>
 
@@ -512,6 +565,7 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
     {notice && <p role="status" className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-surface)] px-4 py-3 text-sm text-[var(--color-warning)]">{notice}</p>}
     {error && <ErrorMessage message={error} />}
     <div className="grid min-w-0 gap-4 md:grid-cols-2"><PhrasePanel title="Original speech" icon={<Captions size={17} className="text-muted" />} results={results.slice(-30)} field="original" empty="Completed spoken phrases will appear here after transcription." pending={processing} interim={interim} /><PhrasePanel title="Translated speech" icon={<Volume2 size={17} className="text-accent" />} results={results.slice(-30)} field="translated" empty="Translated captions will appear here. Playback requires a compatible browser voice." pending={processing} language={targetName} /></div>
-    {mode === 'meeting' && <TranscriptExportControls session={exportSession} entries={exportEntries} truncated={exportTruncated} />}
+    <TranscriptExportControls session={exportSession} entries={exportEntries} truncated={exportTruncated} />
+    <MeetingIntelligence key={exportSession?.id || 'empty'} session={exportSession} entries={exportEntries} truncated={exportTruncated} />
   </section>
 }

@@ -54,7 +54,7 @@ it('releases microphone capture when switching to the meeting listener', async (
   expect(await screen.findByRole('heading', { name: 'Microphone Translator' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument())
-  fireEvent.click(screen.getByRole('link', { name: 'Meeting Listener' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Browser Tab Audio' }))
   expect(await screen.findByRole('heading', { name: 'Meeting Interpreter' })).toBeInTheDocument()
   await waitFor(() => expect(capture.stop).toHaveBeenCalledOnce())
 })
