@@ -17,6 +17,7 @@ from app.ai.service import AIProviderTimeout, AIServiceError
 from app.api.ai import router as ai_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.diagnostics import router as diagnostics_router
 from app.api.glossary import router as glossary_router
 from app.api.meetings import router as meetings_router
 from app.api.history import router as history_router
@@ -53,7 +54,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(title=settings.app_name, lifespan=lifespan)
     application.state.settings = settings
-    application.state.metrics = OperationalMetrics()
+    application.state.metrics = OperationalMetrics(
+        settings.diagnostics_max_samples, settings.diagnostics_sample_window_seconds,
+        settings.diagnostics_enabled,
+    )
     application.state.auth_limiters = {
         "login": SlidingWindowRateLimiter(settings.auth_login_rate_limit, settings.auth_rate_window_seconds),
         "register": SlidingWindowRateLimiter(settings.auth_register_rate_limit, settings.auth_rate_window_seconds),
@@ -63,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.meeting_limiter = SlidingWindowRateLimiter(settings.meeting_rate_limit, settings.meeting_rate_window_seconds)
     application.state.meeting_lock = asyncio.Lock()
     application.state.meeting_active = set()
+    application.state.meeting_slots = asyncio.Semaphore(settings.meeting_max_concurrent_requests)
 
     @application.middleware("http")
     async def observe_http(request: Request, call_next):
@@ -81,6 +86,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             metrics.increment("http_requests")
             if status_code >= 400:
                 metrics.increment("http_errors")
+            else:
+                metrics.increment("http_successes")
             metrics.observe("http", duration_ms)
             route = request.scope.get("route")
             endpoint = getattr(route, "path", "unmatched")
@@ -122,6 +129,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     application.include_router(health_router, prefix="/api")
+    application.include_router(diagnostics_router, prefix="/api")
     application.include_router(auth_router, prefix="/api")
     application.include_router(ai_router, prefix="/api")
     application.include_router(preferences_router, prefix="/api")

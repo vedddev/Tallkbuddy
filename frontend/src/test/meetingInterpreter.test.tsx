@@ -114,7 +114,7 @@ it('starts microphone mode only after a click, uses the selected device, and sto
   await waitFor(() => expect(screen.getByRole('option', { name: 'USB microphone' })).toBeInTheDocument())
   fireEvent.change(screen.getByLabelText('Microphone device'), { target: { value: 'mic-1' } })
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
-  await waitFor(() => expect(startCapture).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), expect.any(Function), 'mic-1', expect.any(Function), expect.any(Function)))
+  await waitFor(() => expect(startCapture).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), expect.any(Function), 'mic-1', expect.any(Function), expect.any(Function), undefined, expect.any(Function)))
   await waitFor(() => expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument())
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
   expect(capture.pause).toHaveBeenCalledOnce()

@@ -48,7 +48,9 @@ def _valid_endpoint(endpoint: str | None) -> bool:
 
 
 class TTSError(RuntimeError):
-    pass
+    def __init__(self, message: str, category: str = "unavailable") -> None:
+        super().__init__(message)
+        self.category = category
 
 
 def tts_configured(settings: Settings) -> bool:
@@ -74,7 +76,7 @@ async def _discover_voice(language: str, settings: Settings, client: httpx.Async
                 status = response.status_code
                 category = "authentication" if status in (401, 403) else "rate_limit" if status == 429 else "provider_server" if status >= 500 else "provider_other"
                 logger.warning("Speech voice discovery failed category=%s status=%s", category, status)
-                raise TTSError("Speech provider unavailable")
+                raise TTSError("Speech provider unavailable", category)
             if len(response.content) > 2_000_000:
                 raise TTSError("Speech voice catalog is invalid")
             catalog = response.json()
@@ -84,7 +86,7 @@ async def _discover_voice(language: str, settings: Settings, client: httpx.Async
             _voice_cache[endpoint] = (time.monotonic() + 3600, catalog)
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             logger.warning("Speech voice discovery transport failure category=%s", type(exc).__name__)
-            raise TTSError("Speech provider unavailable") from exc
+            raise TTSError("Speech provider unavailable", "timeout" if isinstance(exc, httpx.TimeoutException) else "network") from exc
         except (ValueError, TypeError) as exc:
             logger.warning("Speech voice discovery returned invalid catalog")
             raise TTSError("Speech provider unavailable") from exc
@@ -149,7 +151,7 @@ async def synthesize_wav(text: str, language: str, settings: Settings, *, client
                     "provider_server" if status >= 500 else "provider_other"
                 )
                 logger.warning("Speech synthesis failed category=%s status=%s", category, status)
-                raise TTSError("Speech provider unavailable")
+                raise TTSError("Speech provider unavailable", category)
             chunks = bytearray()
             async for chunk in response.aiter_bytes():
                 chunks.extend(chunk)
@@ -160,7 +162,7 @@ async def synthesize_wav(text: str, language: str, settings: Settings, *, client
         return audio
     except (httpx.TimeoutException, httpx.TransportError) as exc:
         logger.warning("Speech synthesis transport failure category=%s", type(exc).__name__)
-        raise TTSError("Speech provider unavailable") from exc
+        raise TTSError("Speech provider unavailable", "timeout" if isinstance(exc, httpx.TimeoutException) else "network") from exc
     finally:
         if owns_client:
             await client.aclose()

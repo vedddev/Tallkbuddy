@@ -13,6 +13,7 @@ from groq import APITimeoutError, RateLimitError
 from app.ai.service import AIProviderFailure, AIService, get_ai_service
 from app.auth.security import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
 from app.core.config import Settings
+from app.core.observability import OperationalMetrics
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.meetings.schemas import SummarizeRequest
 from app.meetings.service import MeetingIntelligenceService, _chunks
@@ -205,7 +206,8 @@ def test_rate_limit_and_provider_failure_categories(meeting_harness: AuthHarness
 def test_duplicate_inflight_requests_are_rejected_and_cancellation_cleans_up() -> None:
     async def exercise() -> None:
         state = SimpleNamespace(meeting_limiter=SlidingWindowRateLimiter(10, 60),
-                                meeting_lock=asyncio.Lock(), meeting_active=set())
+                                meeting_lock=asyncio.Lock(), meeting_active=set(),
+                                meeting_slots=asyncio.Semaphore(2), metrics=OperationalMetrics())
         request = SimpleNamespace(app=SimpleNamespace(state=state))
         async with _admit(request, "user", "summary", "hash"):
             with pytest.raises(Exception) as caught:

@@ -6,7 +6,7 @@ import { meetingReportPrintHtml, meetingReportText, meetingSnapshot, type Meetin
 import type { TranscriptEntry, TranscriptSelection, TranscriptSession } from '../lib/transcriptExport'
 import type { Language } from '../lib/types'
 
-interface Props { session: TranscriptSession | null; entries: TranscriptEntry[]; truncated?: number }
+interface Props { session: TranscriptSession | null; entries: TranscriptEntry[]; truncated?: number; onDiagnostic?: (kind: 'summary' | 'ask', durationMs: number, success: boolean) => void }
 
 function EvidenceList({ title, items }: { title: string; items: ReferencedPoint[] }) {
   return <section className="min-w-0"><h4 className="text-sm font-semibold">{title}</h4>{items.length ? <ul className="mt-2 space-y-2">{items.map((item, index) =>
@@ -37,7 +37,7 @@ function printReport(report: MeetingReport): boolean {
   return true
 }
 
-export function MeetingIntelligence({ session, entries, truncated = 0 }: Props) {
+export function MeetingIntelligence({ session, entries, truncated = 0, onDiagnostic }: Props) {
   const [selection, setSelection] = useState<TranscriptSelection>('original')
   const [language, setLanguage] = useState<Language>((session?.targetLanguage || 'hi') as Language)
   const [report, setReport] = useState<MeetingReport | null>(null)
@@ -71,19 +71,22 @@ export function MeetingIntelligence({ session, entries, truncated = 0 }: Props) 
     const controller = new AbortController()
     controllerRef.current = controller
     setBusy(kind); setError(''); setNotice('')
+    const began = performance.now()
+    let success = false
     try {
       if (kind === 'summary') {
         const next = await api.summarizeMeeting(snapshot, language, controller.signal)
-        if (sequence === sequenceRef.current) { setReport(next); setAnswer(null) }
+        if (sequence === sequenceRef.current) { setReport(next); setAnswer(null); success = true }
       } else {
         const next = await api.askMeeting(snapshot, question.trim(), language, controller.signal)
-        if (sequence === sequenceRef.current) setAnswer(next)
+        if (sequence === sequenceRef.current) { setAnswer(next); success = true }
       }
     } catch (cause) {
       if (sequence === sequenceRef.current && !(cause instanceof DOMException && cause.name === 'AbortError')) {
         setError(cause instanceof Error ? cause.message : 'Meeting intelligence is unavailable. Try again later.')
       }
     } finally {
+      if (sequence === sequenceRef.current) onDiagnostic?.(kind, Math.max(0, performance.now() - began), success)
       if (sequence === sequenceRef.current) { activeRef.current = false; controllerRef.current = null; setBusy(null) }
     }
   }

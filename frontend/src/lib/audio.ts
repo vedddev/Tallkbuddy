@@ -67,7 +67,7 @@ class TalkBuddyCapture extends AudioWorkletProcessor {
   flush() {
     if (this.waiting || !this.pending.length) return;
     const block = this.pending.shift();
-    this.port.postMessage({ samples: block.samples, capturedAtAudioTime: block.capturedAtAudioTime, droppedSamples: this.droppedSamples, overflowEvents: this.overflowEvents }, [block.samples.buffer]);
+    this.port.postMessage({ samples: block.samples, capturedAtAudioTime: block.capturedAtAudioTime, droppedSamples: this.droppedSamples, overflowEvents: this.overflowEvents, pendingBlocks: this.pending.length }, [block.samples.buffer]);
     this.droppedSamples = 0;
     this.overflowEvents = 0;
     this.waiting = true;
@@ -103,6 +103,7 @@ export interface CapturedAudioBlock {
   samples: Float32Array
   droppedSamples: number
   overflowEvents?: number
+  pendingBlocks?: number
   capturedAtAudioTime?: number
 }
 
@@ -113,7 +114,8 @@ export function unpackAudioBlock(value: unknown): CapturedAudioBlock | null {
   if (!(block.samples instanceof Float32Array) || !Number.isFinite(block.droppedSamples) || (block.droppedSamples ?? -1) < 0) return null
   if (block.capturedAtAudioTime !== undefined && (!Number.isFinite(block.capturedAtAudioTime) || block.capturedAtAudioTime < 0)) return null
   if (block.overflowEvents !== undefined && (!Number.isSafeInteger(block.overflowEvents) || block.overflowEvents < 0)) return null
-  return { samples: block.samples, droppedSamples: block.droppedSamples!, overflowEvents: block.overflowEvents ?? 0, capturedAtAudioTime: block.capturedAtAudioTime }
+  if (block.pendingBlocks !== undefined && (!Number.isSafeInteger(block.pendingBlocks) || block.pendingBlocks < 0 || block.pendingBlocks > 8)) return null
+  return { samples: block.samples, droppedSamples: block.droppedSamples!, overflowEvents: block.overflowEvents ?? 0, pendingBlocks: block.pendingBlocks, capturedAtAudioTime: block.capturedAtAudioTime }
 }
 
 export interface AudioCapture { stop: () => Promise<void>; abort: () => Promise<void> }

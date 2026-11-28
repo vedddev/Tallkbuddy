@@ -241,6 +241,8 @@ async def _send_result_and_speech(
         return True
     began = perf_counter()
     metrics = websocket.app.state.metrics
+    metrics.increment("tts_requests")
+    metrics.increment("tts_characters", len(result.translated))
     try:
         async with asyncio.timeout(settings.tts_timeout_seconds + 2):
             async with websocket.app.state.ai_provider_slots:
@@ -251,6 +253,11 @@ async def _send_result_and_speech(
             return False
     except (TTSError, TimeoutError) as exc:
         metrics.increment("provider_errors")
+        metrics.increment("tts_failures")
+        if isinstance(exc, TimeoutError) or getattr(exc, "category", None) == "timeout":
+            metrics.increment("provider_timeouts")
+        if getattr(exc, "category", None) == "rate_limit":
+            metrics.increment("provider_rate_limited")
         logger.warning("WebSocket speech synthesis unavailable (%s)", type(exc).__name__)
         return await _send(websocket, SpeechErrorMessage(
             chunk_id=result.chunk_id, code="speech_unavailable", message="Translated speech is unavailable",
@@ -262,12 +269,14 @@ async def _send_result_and_speech(
         return False
     except Exception as exc:
         metrics.increment("provider_errors")
+        metrics.increment("tts_failures")
         logger.warning("WebSocket speech synthesis failed (%s)", type(exc).__name__)
         return await _send(websocket, SpeechErrorMessage(
             chunk_id=result.chunk_id, code="speech_unavailable", message="Translated speech is unavailable",
         ))
     finally:
         metrics.observe("tts", (perf_counter() - began) * 1000)
+    metrics.increment("tts_successes")
     speech_send_began = perf_counter()
     sent = await _send(websocket, SpeechAudioMessage(
         chunk_id=result.chunk_id, audio_base64=base64.b64encode(audio).decode("ascii"),
@@ -506,6 +515,7 @@ async def translate_websocket(
                         websocket.receive(), timeout=settings.ws_idle_timeout_seconds
                     )
                 except TimeoutError:
+                    metrics.increment("ws_idle_timeouts")
                     await _error(websocket, "idle_timeout", "Connection was idle", False)
                     await _close(websocket, 1000)
                     return

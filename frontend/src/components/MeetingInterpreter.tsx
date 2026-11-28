@@ -120,6 +120,20 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
   const [websocketDisconnects, setWebsocketDisconnects] = useState(0)
   const [playbackFailures, setPlaybackFailures] = useState(0)
   const [queueDepth, setQueueDepth] = useState(0)
+  const [sampleRate, setSampleRate] = useState<number | null>(null)
+  const [audioStats, setAudioStats] = useState({ blocks: 0, pendingBlocks: 0, speechStarted: 0, speechEnded: 0 })
+  const [sourceDisconnects, setSourceDisconnects] = useState(0)
+  const [reconnectAttempts, setReconnectAttempts] = useState(0)
+  const [reconnectSuccesses, setReconnectSuccesses] = useState(0)
+  const [meetingStats, setMeetingStats] = useState({ summaryRequests: 0, questionRequests: 0, lastSummaryMs: null as number | null, lastQuestionMs: null as number | null })
+  const [firstInterimMs, setFirstInterimMs] = useState<number | null>(null)
+  const [sessionStartClock, setSessionStartClock] = useState<number | null>(null)
+  const [sessionEndClock, setSessionEndClock] = useState<number | null>(null)
+  const [connectionStartClock, setConnectionStartClock] = useState<number | null>(null)
+  const [lastConnectionDurationMs, setLastConnectionDurationMs] = useState<number | null>(null)
+  const [recentErrors, setRecentErrors] = useState<Array<'provider' | 'authentication' | 'audio' | 'network' | 'playback'>>([])
+  const recordError = (category: 'provider' | 'authentication' | 'audio' | 'network' | 'playback') =>
+    setRecentErrors((current) => [...current, category].slice(-10))
   const captureRef = useRef<MeetingCapture | null>(null)
   const microphoneMutedRef = useRef(false)
   const feedbackEnabledRef = useRef(false)
@@ -170,6 +184,8 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
   }, [onActiveChange])
 
   const stop = async (graceful = true, finalStatus: Status = 'idle') => {
+    setSessionEndClock(performance.now())
+    setConnectionStartClock((started) => { if (started !== null) setLastConnectionDurationMs(Math.max(0, performance.now() - started)); return null })
     generationRef.current += 1
     startingRef.current = false
     startedRef.current = false
@@ -214,7 +230,7 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
       // during an active session must never be replaced by the browser default.
       if (checkDisconnected && deviceId && inputs.some((device) => device.deviceId) && !inputs.some((device) => device.deviceId === deviceId)) {
         setNotice('The selected microphone disconnected. Choose an available input device and start again.')
-        if (captureRef.current) void stop(false, 'disconnected')
+        if (captureRef.current) { setSourceDisconnects((count) => count + 1); recordError('audio'); void stop(false, 'disconnected') }
         else setDeviceId('')
       }
     }).catch(() => { if (live) setNotice('Microphone list is unavailable. You can still try the browser default input.') }) }
@@ -279,12 +295,14 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
           if (id !== undefined) setTimings((items) => items.map((item) => item.id === id ? { ...item, ttsMs: message.preparation_time_ms ?? null } : item))
           if (id !== undefined && !muteTranslated) speechRef.current?.addAudio(id, message.audio_base64)
         }
-        if (message.type === 'speech_error') { const id = audioIdsRef.current.get(message.chunk_id); audioIdsRef.current.delete(message.chunk_id); if (id !== undefined) speechRef.current?.speechError(id); setPlaybackFailures((count) => count + 1) }
+        if (message.type === 'speech_error') { const id = audioIdsRef.current.get(message.chunk_id); audioIdsRef.current.delete(message.chunk_id); if (id !== undefined) speechRef.current?.speechError(id); setPlaybackFailures((count) => count + 1); recordError('playback') }
         if (message.type === 'error') {
           if (message.code === 'speech_unavailable') { speechRef.current?.disableAzure(); return }
           setProcessing(false)
           setInterim(null)
           setProcessingErrors((count) => count + 1)
+          recordError(['session_invalid', 'session_check_failed'].includes(message.code) ? 'authentication' :
+            ['provider_timeout', 'processing_timeout', 'provider_unavailable', 'provider_error'].includes(message.code) ? 'provider' : 'audio')
           setError(socketErrorMessage(message, mode))
           if (timing?.capture?.phraseId) {
             finalizedPhraseIdsRef.current.add(timing.capture.phraseId)
@@ -313,11 +331,14 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
           if (!message.recoverable) { terminalErrorRef.current = true; captureRef.current?.pause(); setActivity(0) }
         }
       },
-      onDrop: () => { setDroppedPhrases((count) => count + 1); setNotice('Translation is behind; one phrase was skipped to keep memory bounded.') },
+      onDrop: () => { setDroppedPhrases((count) => count + 1); recordError('audio'); setNotice('Translation is behind; one phrase was skipped to keep memory bounded.') },
       onQueueChange: (depth) => { if (mountedRef.current) setQueueDepth(depth) },
+      onInterimTiming: (elapsed) => { if (elapsed !== null) setFirstInterimMs((current) => current ?? elapsed) },
       onClose: (reason) => {
         if (generation !== generationRef.current || !startedRef.current || reconnectingRef.current) return
         setWebsocketDisconnects((count) => count + 1)
+        setConnectionStartClock((started) => { if (started !== null) setLastConnectionDurationMs(Math.max(0, performance.now() - started)); return null })
+        recordError(reason.includes('session expired') ? 'authentication' : 'network')
         captureRef.current?.pause()
         setInterim(null)
         activeInterimPhraseRef.current = null
@@ -331,6 +352,7 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
     })
     socketRef.current = socket
     await socket.connect({ source_language: source, target_language: target, save_history: saveHistory, session_id: sessionIdRef.current || undefined, synthesize_speech: true, allow_speech_fallback: true, interim_captions: interimRequested })
+    setConnectionStartClock(performance.now())
     if (socket.usedSpeechFallback()) speechRef.current?.disableAzure()
     if (interimRequested && !socket.interimAvailable()) setNotice('Interim captions are unavailable on this server; finalized captions continue.')
   }
@@ -343,9 +365,11 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
       const delay = reconnectDelayMs(attempt)
       await wait(delay)
       if (generation !== generationRef.current) return
+      setReconnectAttempts((count) => count + 1)
       try {
         await connect(generation)
         if (generation !== generationRef.current) return
+        setReconnectSuccesses((count) => count + 1)
         seenResultsRef.current.clear()
         audioIdsRef.current.clear()
         speechRef.current?.mute()
@@ -380,18 +404,19 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
       else if (socket.sendAudio(wav, captureTiming)) setPhraseCount((count) => count + 1)
       else setInterim(null)
     }
-    const onInterim = (wav: ArrayBuffer, phraseId: string, revision: number): boolean => {
+    const onInterim = (wav: ArrayBuffer, phraseId: string, revision: number, speechStartAtMs?: number | null): boolean => {
       if (generation !== generationRef.current || !mountedRef.current || !startedRef.current) return false
-      const sent = socketRef.current?.sendInterim(wav, phraseId, revision) ?? false
+      const sent = socketRef.current?.sendInterim(wav, phraseId, revision, speechStartAtMs ?? null) ?? false
       if (sent) activeInterimPhraseRef.current = phraseId
       return sent
     }
-    const onEnded = () => { if (generation === generationRef.current) { setNotice(mode === 'meeting' ? 'Tab sharing ended.' : 'Microphone disconnected.'); void stop(false) } }
+    const onEnded = () => { if (generation === generationRef.current) { setSourceDisconnects((count) => count + 1); recordError('audio'); setNotice(mode === 'meeting' ? 'Tab sharing ended.' : 'Microphone disconnected.'); void stop(false) } }
     const onDrop = () => { if (generation === generationRef.current && mountedRef.current) { socketRef.current?.cancelInterim(); setInterim(null); activeInterimPhraseRef.current = null; setDroppedPhrases((count) => count + 1); setNotice('A long uninterrupted phrase had no safe boundary and was skipped.') } }
     const onActivity = (level: number) => { if (generation === generationRef.current && mountedRef.current) setActivity(level) }
     const onDroppedSamples = (count: number, discardedPhrase: boolean, overflowEvents: number) => {
       if (generation !== generationRef.current || !mountedRef.current) return
       setDroppedSamples((value) => value + count)
+      recordError('audio')
       setBufferOverflows((value) => value + overflowEvents)
       if (discardedPhrase) setDroppedPhrases((value) => value + 1)
       if (discardedPhrase) { socketRef.current?.cancelInterim(); setInterim(null); activeInterimPhraseRef.current = null }
@@ -399,11 +424,15 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
         ? 'Audio capture fell behind. A partial phrase was discarded; try closing busy tabs.'
         : 'Audio capture fell behind during silence; try closing busy tabs.')
     }
+    const onAudioDiagnostics = (stats: typeof audioStats) => {
+      if (generation === generationRef.current && mountedRef.current) setAudioStats(stats)
+    }
     const capture = mode === 'meeting' ? await startMeetingCapture(
-      onChunk, onEnded, onDrop, muteOriginal, onActivity, onDroppedSamples, ...(interimRequested ? [onInterim] : []),
-    ) : await startMicrophoneCapture(onChunk, onEnded, onDrop, deviceId || undefined, onActivity, onDroppedSamples, ...(interimRequested ? [onInterim] : []))
+      onChunk, onEnded, onDrop, muteOriginal, onActivity, onDroppedSamples, interimRequested ? onInterim : undefined, onAudioDiagnostics,
+    ) : await startMicrophoneCapture(onChunk, onEnded, onDrop, deviceId || undefined, onActivity, onDroppedSamples, interimRequested ? onInterim : undefined, onAudioDiagnostics)
     if (generation !== generationRef.current || !mountedRef.current) { await capture.stop(); return null }
     captureRef.current = capture
+    setSampleRate(capture.sampleRate ?? null)
     if (mode === 'microphone') applyMicrophoneMute()
     onActiveChange(true)
     if (mode === 'meeting' && muteOriginal && !capture.originalMuteSupported) {
@@ -433,7 +462,9 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
     pausedRef.current = false
     terminalErrorRef.current = false
     setError(''); setNotice(''); setResults([]); setTimings([]); setProcessing(false); setPlayback('idle')
-    setPhraseCount(0); setCapturedPhrases(0); setProcessingErrors(0); setDroppedPhrases(0); setDroppedSamples(0); setBufferOverflows(0); setWebsocketDisconnects(0); setPlaybackFailures(0); setQueueDepth(0)
+    setPhraseCount(0); setCapturedPhrases(0); setProcessingErrors(0); setDroppedPhrases(0); setDroppedSamples(0); setBufferOverflows(0); setWebsocketDisconnects(0); setPlaybackFailures(0); setQueueDepth(0); setReconnectAttempts(0); setReconnectSuccesses(0); setSourceDisconnects(0); setAudioStats({ blocks: 0, pendingBlocks: 0, speechStarted: 0, speechEnded: 0 }); setMeetingStats({ summaryRequests: 0, questionRequests: 0, lastSummaryMs: null, lastQuestionMs: null })
+    setFirstInterimMs(null); setSessionStartClock(performance.now()); setSessionEndClock(null)
+    setConnectionStartClock(null); setLastConnectionDurationMs(null); setRecentErrors([])
     seenResultsRef.current.clear()
     playbackSequenceRef.current = 0
     displaySequenceRef.current = 0
@@ -534,6 +565,18 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
     : (status === 'listening' || status === 'paused') && socketRef.current?.isOpen()
       ? 'Connected'
       : 'Disconnected'
+  const resetDiagnostics = () => {
+    setTimings([])
+    setCapturedPhrases(0); setPhraseCount(0); setProcessingErrors(0)
+    setDroppedPhrases(0); setDroppedSamples(0); setBufferOverflows(0)
+    setWebsocketDisconnects(0); setPlaybackFailures(0)
+    setReconnectAttempts(0); setReconnectSuccesses(0); setSourceDisconnects(0)
+    setAudioStats({ blocks: 0, pendingBlocks: 0, speechStarted: 0, speechEnded: 0 })
+    setMeetingStats({ summaryRequests: 0, questionRequests: 0, lastSummaryMs: null, lastQuestionMs: null })
+    setFirstInterimMs(null); setSessionStartClock(sessionActive ? performance.now() : null); setSessionEndClock(null)
+    setConnectionStartClock(websocketStatus === 'Connected' ? performance.now() : null)
+    setLastConnectionDurationMs(null); setRecentErrors([])
+  }
 
   return <section id="meeting" className="min-w-0 space-y-5" aria-label={mode === 'meeting' ? 'Meeting interpreter' : 'Microphone translator'}>
     <nav className="flex flex-wrap gap-2" aria-label="Audio source"><Link to="/microphone" aria-current={mode === 'microphone' ? 'page' : undefined} className={mode === 'microphone' ? 'btn-primary' : 'btn-secondary'}><Mic2 size={16} />Microphone</Link><Link to="/meeting" aria-current={mode === 'meeting' ? 'page' : undefined} className={mode === 'meeting' ? 'btn-primary' : 'btn-secondary'}><Radio size={16} />Browser Tab Audio</Link></nav>
@@ -561,11 +604,30 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
       <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-line pt-4 text-xs text-muted"><span className="flex items-center gap-2"><AudioLines size={15} />Audio activity</span><div role="meter" aria-label="Captured audio activity" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(activity * 100)} className="h-1.5 w-32 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-accent transition-[width] duration-150" style={{ width: `${Math.round(activity * 100)}%` }} /></div><span>{activity > 0 && status === 'listening' ? 'Audio detected' : status === 'paused' ? 'Paused' : 'Waiting for audio'}</span><span className="flex items-center gap-1.5 sm:ml-auto">{playback === 'playing' ? <Volume2 size={15} /> : <VolumeX size={15} />}{muteTranslated ? 'Translated speech muted' : playback === 'playing' ? `Playing ${speechProvider} speech${queuedSpeech ? ` · ${queuedSpeech} queued` : ''}` : playback === 'paused' ? 'Playback paused' : voiceAvailable ? 'Playback idle' : 'Captions only if Azure is unavailable'}</span></div>
     </Card>
 
-    <LatencyDiagnostics records={timings} connection={websocketStatus} capture={statusLabel} inputLevel={activity} capturedPhrases={capturedPhrases} phraseCount={phraseCount} processing={processing} processingErrors={processingErrors} droppedPhrases={droppedPhrases} droppedSamples={droppedSamples} bufferOverflows={bufferOverflows} websocketDisconnects={websocketDisconnects} playbackFailures={playbackFailures} queueDepth={queueDepth} playbackQueueDepth={queuedSpeech} onReset={() => { setTimings([]); setCapturedPhrases(0); setPhraseCount(0); setProcessingErrors(0); setDroppedPhrases(0); setDroppedSamples(0); setBufferOverflows(0); setWebsocketDisconnects(0); setPlaybackFailures(0) }} />
+    <LatencyDiagnostics
+      records={timings} connection={websocketStatus} capture={statusLabel} source={mode}
+      sampleRate={sampleRate} inputLevel={activity} capturedPhrases={capturedPhrases}
+      phraseCount={phraseCount} processing={processing} processingErrors={processingErrors}
+      droppedPhrases={droppedPhrases} droppedSamples={droppedSamples}
+      bufferOverflows={bufferOverflows} audioBlocks={audioStats.blocks}
+      pendingAudioBlocks={audioStats.pendingBlocks} speechStarted={audioStats.speechStarted}
+      speechEnded={audioStats.speechEnded} sourceDisconnects={sourceDisconnects}
+      websocketDisconnects={websocketDisconnects} reconnectAttempts={reconnectAttempts}
+      reconnectSuccesses={reconnectSuccesses} playbackFailures={playbackFailures}
+      queueDepth={queueDepth} playbackQueueDepth={queuedSpeech}
+      microphoneMuted={muteMicrophone} feedbackSuppression={suppressFeedback}
+      speechProvider={speechProvider} meetingSummaryRequests={meetingStats.summaryRequests}
+      meetingQuestionRequests={meetingStats.questionRequests}
+      lastSummaryMs={meetingStats.lastSummaryMs} lastQuestionMs={meetingStats.lastQuestionMs}
+      firstInterimMs={firstInterimMs}
+      sessionDurationMs={sessionStartClock === null ? null : Math.max(0, (sessionEndClock ?? performance.now()) - sessionStartClock)}
+      connectionDurationMs={connectionStartClock === null ? lastConnectionDurationMs : Math.max(0, performance.now() - connectionStartClock)}
+      recentErrors={recentErrors} onReset={resetDiagnostics}
+    />
     {notice && <p role="status" className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-surface)] px-4 py-3 text-sm text-[var(--color-warning)]">{notice}</p>}
     {error && <ErrorMessage message={error} />}
     <div className="grid min-w-0 gap-4 md:grid-cols-2"><PhrasePanel title="Original speech" icon={<Captions size={17} className="text-muted" />} results={results.slice(-30)} field="original" empty="Completed spoken phrases will appear here after transcription." pending={processing} interim={interim} /><PhrasePanel title="Translated speech" icon={<Volume2 size={17} className="text-accent" />} results={results.slice(-30)} field="translated" empty="Translated captions will appear here. Playback requires a compatible browser voice." pending={processing} language={targetName} /></div>
     <TranscriptExportControls session={exportSession} entries={exportEntries} truncated={exportTruncated} />
-    <MeetingIntelligence key={exportSession?.id || 'empty'} session={exportSession} entries={exportEntries} truncated={exportTruncated} />
+    <MeetingIntelligence key={exportSession?.id || 'empty'} session={exportSession} entries={exportEntries} truncated={exportTruncated} onDiagnostic={(kind, elapsed) => setMeetingStats((current) => kind === 'summary' ? { ...current, summaryRequests: current.summaryRequests + 1, lastSummaryMs: elapsed } : { ...current, questionRequests: current.questionRequests + 1, lastQuestionMs: elapsed })} />
   </section>
 }

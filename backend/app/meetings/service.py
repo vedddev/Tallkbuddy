@@ -118,6 +118,8 @@ class MeetingIntelligenceService:
         payload = json.dumps({"task": instruction, "data": data}, ensure_ascii=False)
         if _tokens(payload) > self.settings.meeting_max_input_tokens:
             raise AIProviderFailure("Meeting analysis input exceeds configured budget")
+        if self.ai.metrics is not None:
+            self.ai.metrics.increment("meeting_provider_requests")
         try:
             async with self.ai._provider_slot():
                 result = await asyncio.wait_for(self.ai.client.chat.completions.create(
@@ -135,6 +137,12 @@ class MeetingIntelligenceService:
         except APIError as exc:
             _log_provider_error("meeting_intelligence", exc)
             raise AIProviderFailure from None
+        if self.ai.metrics is not None:
+            usage = getattr(result, "usage", None)
+            for field, name in (("prompt_tokens", "provider_input_tokens"), ("completion_tokens", "provider_output_tokens")):
+                value = getattr(usage, field, None)
+                if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1_000_000:
+                    self.ai.metrics.increment(name, value)
         choices = getattr(result, "choices", None)
         choice = choices[0] if choices else None
         content = getattr(getattr(choice, "message", None), "content", None)
@@ -149,6 +157,9 @@ class MeetingIntelligenceService:
 
     async def summarize(self, request: SummarizeRequest, glossary: Sequence[GlossaryTerm] = ()) -> MeetingReport:
         chunks, coverage = _chunks(request, self.settings)
+        if self.ai.metrics is not None:
+            self.ai.metrics.increment("meeting_transcript_phrases", len(request.phrases))
+            self.ai.metrics.increment("meeting_transcript_chunks", len(chunks))
         findings: list[MeetingFindings] = []
         for chunk in chunks:
             sources = {row["source_language"] for row in chunk}

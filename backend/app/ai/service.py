@@ -4,6 +4,8 @@ import asyncio
 import json
 import logging
 import re
+import wave
+from io import BytesIO
 from time import perf_counter
 from collections.abc import AsyncIterator
 from collections.abc import Sequence
@@ -133,6 +135,15 @@ class AIService:
     ) -> TranscriptionResponse:
         if not audio:
             raise AIInputError("Empty audio")
+        if self.metrics is not None:
+            self.metrics.increment("stt_requests")
+            if filename.lower().endswith(".wav"):
+                try:
+                    with wave.open(BytesIO(audio), "rb") as reader:
+                        if reader.getframerate() > 0 and reader.getnframes() > 0:
+                            self.metrics.observe("stt_audio_submitted", reader.getnframes() / reader.getframerate() * 1000)
+                except (EOFError, wave.Error):
+                    pass
         began = perf_counter()
         try:
             options = {"language": whisper_language_code(source_language)} if source_language else {}
@@ -145,12 +156,20 @@ class AIService:
                 )
         except APITimeoutError as exc:
             _log_provider_error("transcription", exc)
+            if self.metrics is not None:
+                self.metrics.increment("stt_failures")
             raise AIProviderTimeout from None
         except (APIConnectionError, RateLimitError) as exc:
             _log_provider_error("transcription", exc)
+            if self.metrics is not None:
+                self.metrics.increment("stt_failures")
+                if isinstance(exc, RateLimitError):
+                    self.metrics.increment("provider_rate_limited")
             raise AIProviderUnavailable from None
         except APIError as exc:
             _log_provider_error("transcription", exc)
+            if self.metrics is not None:
+                self.metrics.increment("stt_failures")
             raise AIProviderFailure from None
         finally:
             if self.metrics is not None:
@@ -158,7 +177,14 @@ class AIService:
 
         text = getattr(result, "text", None)
         if not isinstance(text, str) or not text.strip():
+            if self.metrics is not None:
+                self.metrics.increment("stt_failures")
             raise AINoSpeechError("Provider returned no speech")
+        if self.metrics is not None:
+            self.metrics.increment("stt_successes")
+            provider_duration = getattr(result, "duration", None)
+            if isinstance(provider_duration, (int, float)) and not isinstance(provider_duration, bool) and 0 <= provider_duration <= 600:
+                self.metrics.observe("stt_audio", provider_duration * 1000)
         language = getattr(result, "language", None)
         detected = normalize_detected_language(language) if isinstance(language, str) else None
         return TranscriptionResponse(text=text.strip(), detected_language=detected)
@@ -171,6 +197,8 @@ class AIService:
             raise AIInputError("Text is empty or too long")
         if target_language not in LANGUAGE_NAMES:
             raise AIInputError("Unsupported target language")
+        if self.metrics is not None:
+            self.metrics.increment("translation_requests")
 
         request_data: dict[str, object] = {
             "target_language": LANGUAGE_NAMES[target_language], "source_text": text,
@@ -204,12 +232,20 @@ class AIService:
                 )
         except APITimeoutError as exc:
             _log_provider_error("translation", exc)
+            if self.metrics is not None:
+                self.metrics.increment("translation_failures")
             raise AIProviderTimeout from None
         except (APIConnectionError, RateLimitError) as exc:
             _log_provider_error("translation", exc)
+            if self.metrics is not None:
+                self.metrics.increment("translation_failures")
+                if isinstance(exc, RateLimitError):
+                    self.metrics.increment("provider_rate_limited")
             raise AIProviderUnavailable from None
         except APIError as exc:
             _log_provider_error("translation", exc)
+            if self.metrics is not None:
+                self.metrics.increment("translation_failures")
             raise AIProviderFailure from None
         finally:
             if self.metrics is not None:
@@ -218,15 +254,28 @@ class AIService:
         choices = getattr(result, "choices", None)
         if not choices:
             logger.warning("Groq translation failed category=empty_choices")
+            if self.metrics is not None:
+                self.metrics.increment("translation_failures")
             raise AIProviderFailure("Provider returned no translation")
         choice = choices[0]
         translated = getattr(getattr(choice, "message", None), "content", None)
         if not isinstance(translated, str) or not translated.strip():
             logger.warning("Groq translation failed category=empty_content")
+            if self.metrics is not None:
+                self.metrics.increment("translation_failures")
             raise AIProviderFailure("Provider returned no translation")
         if getattr(choice, "finish_reason", "stop") != "stop":
             logger.warning("Groq translation failed category=incomplete_output")
+            if self.metrics is not None:
+                self.metrics.increment("translation_failures")
             raise AIProviderFailure("Provider translation was incomplete")
+        if self.metrics is not None:
+            self.metrics.increment("translation_successes")
+            usage = getattr(result, "usage", None)
+            for field, name in (("prompt_tokens", "provider_input_tokens"), ("completion_tokens", "provider_output_tokens")):
+                value = getattr(usage, field, None)
+                if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1_000_000:
+                    self.metrics.increment(name, value)
         return TranslationResponse(
             original_text=text,
             translated_text=translated.strip(),

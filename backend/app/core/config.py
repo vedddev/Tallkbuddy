@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     app_name: str = "TalkBuddy API"
     app_env: Literal["development", "test", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    diagnostics_enabled: bool = True
+    diagnostics_system_enabled: bool = False
+    diagnostics_sample_window_seconds: int = Field(default=300, ge=10, le=3600)
+    diagnostics_max_samples: int = Field(default=100, ge=1, le=1000)
+    health_check_timeout_seconds: float = Field(default=3.0, ge=0.1, le=30.0)
     cors_origins: list[str] = Field(default_factory=list)
     public_origin: str | None = None
     database_url: str | None = None
@@ -62,6 +67,7 @@ class Settings(BaseSettings):
     meeting_request_timeout_seconds: float = Field(default=180.0, ge=10.0, le=600.0)
     meeting_rate_limit: int = Field(default=6, ge=1, le=60)
     meeting_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
+    meeting_max_concurrent_requests: int = Field(default=2, ge=1, le=20)
     ws_max_audio_bytes: int = Field(default=1024 * 1024, ge=1024, le=10 * 1024 * 1024)
     ws_max_control_bytes: int = Field(default=2048, ge=128, le=16384)
     ws_max_connections_per_user: int = Field(default=2, ge=1, le=20)
@@ -94,6 +100,8 @@ class Settings(BaseSettings):
 
         if self.app_env != "production":
             return
+        if self.diagnostics_system_enabled:
+            raise RuntimeError("Detailed system diagnostics cannot be enabled in production")
         if not self.public_origin or not _valid_https_origin(self.public_origin):
             raise RuntimeError("PUBLIC_ORIGIN must be one exact HTTPS origin in production")
         if any(not _valid_https_origin(origin) for origin in self.cors_origins):

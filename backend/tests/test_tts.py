@@ -94,8 +94,9 @@ def test_tts_provider_errors_are_categorized_without_secrets(status, category, c
         )) as client:
             await synthesize_wav("private speech text", "hi", settings, client=client)
 
-    with pytest.raises(TTSError, match="unavailable"):
+    with pytest.raises(TTSError, match="unavailable") as caught:
         asyncio.run(run())
+    assert caught.value.category == category
     assert f"category={category}" in caplog.text
     assert secret not in caplog.text
     assert "private speech text" not in caplog.text
@@ -111,8 +112,9 @@ def test_tts_timeout_and_invalid_voice_are_safe(caplog) -> None:
         async with httpx.AsyncClient(transport=httpx.MockTransport(timeout)) as client:
             await synthesize_wav("Hello", "en", settings, client=client)
 
-    with pytest.raises(TTSError, match="unavailable"):
+    with pytest.raises(TTSError, match="unavailable") as caught:
         asyncio.run(run_timeout())
+    assert caught.value.category == "timeout"
     assert "ReadTimeout" in caplog.text
     assert "private transport detail" not in caplog.text
     with pytest.raises(TTSError, match="unsupported"):

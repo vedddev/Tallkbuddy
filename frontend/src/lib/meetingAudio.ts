@@ -51,7 +51,7 @@ export class PhraseSegmenter {
     private onPhrase: (samples: Float32Array, timing: CaptureTiming) => void,
     private onDrop: () => void = () => undefined,
     options: Partial<VadOptions> = {},
-    private onInterim?: (samples: Float32Array, phraseId: string, revision: number) => boolean,
+    private onInterim?: (samples: Float32Array, phraseId: string, revision: number, speechStartAtMs?: number | null) => boolean,
     private interimIntervalMs = 1800,
   ) {
     this.options = vadOptions(options)
@@ -104,7 +104,7 @@ export class PhraseSegmenter {
       let offset = 0
       for (const part of this.segment) { snapshot.set(part, offset); offset += part.length }
       this.lastInterimSamples = this.segmentSamples
-      if (this.onInterim(snapshot, this.activePhraseId, this.interimRevision + 1)) this.interimRevision += 1
+      if (this.onInterim(snapshot, this.activePhraseId, this.interimRevision + 1, this.speechStartAtMs)) this.interimRevision += 1
     }
     if (this.trailingSilence >= this.sampleRate * this.options.endingSilenceMs / 1000) {
       this.finish()
@@ -155,6 +155,7 @@ export class PhraseSegmenter {
 }
 
 export interface MeetingCapture {
+  sampleRate?: number
   pause: () => void
   resume: () => void
   stop: () => Promise<void>
@@ -171,9 +172,10 @@ export async function startMeetingCapture(
   muteOriginal: boolean,
   onActivity?: (level: number) => void,
   onDroppedSamples?: (count: number, discardedPhrase: boolean, overflowEvents: number) => void,
-  onInterim?: (wav: ArrayBuffer, phraseId: string, revision: number) => boolean,
+  onInterim?: (wav: ArrayBuffer, phraseId: string, revision: number, speechStartAtMs?: number | null) => boolean,
+  onAudioDiagnostics?: (event: { blocks: number; pendingBlocks: number; speechStarted: number; speechEnded: number }) => void,
 ): Promise<MeetingCapture> {
-  return startPhraseCapture('meeting', onChunk, onEnded, onDrop, muteOriginal, onActivity, undefined, onDroppedSamples, onInterim)
+  return startPhraseCapture('meeting', onChunk, onEnded, onDrop, muteOriginal, onActivity, undefined, onDroppedSamples, onInterim, onAudioDiagnostics)
 }
 
 export async function startMicrophoneCapture(
@@ -183,9 +185,10 @@ export async function startMicrophoneCapture(
   deviceId?: string,
   onActivity?: (level: number) => void,
   onDroppedSamples?: (count: number, discardedPhrase: boolean, overflowEvents: number) => void,
-  onInterim?: (wav: ArrayBuffer, phraseId: string, revision: number) => boolean,
+  onInterim?: (wav: ArrayBuffer, phraseId: string, revision: number, speechStartAtMs?: number | null) => boolean,
+  onAudioDiagnostics?: (event: { blocks: number; pendingBlocks: number; speechStarted: number; speechEnded: number }) => void,
 ): Promise<MeetingCapture> {
-  return startPhraseCapture('microphone', onChunk, onEnded, onDrop, false, onActivity, deviceId, onDroppedSamples, onInterim)
+  return startPhraseCapture('microphone', onChunk, onEnded, onDrop, false, onActivity, deviceId, onDroppedSamples, onInterim, onAudioDiagnostics)
 }
 
 async function startPhraseCapture(
@@ -197,7 +200,8 @@ async function startPhraseCapture(
   onActivity?: (level: number) => void,
   deviceId?: string,
   onDroppedSamples?: (count: number, discardedPhrase: boolean, overflowEvents: number) => void,
-  onInterim?: (wav: ArrayBuffer, phraseId: string, revision: number) => boolean,
+  onInterim?: (wav: ArrayBuffer, phraseId: string, revision: number, speechStartAtMs?: number | null) => boolean,
+  onAudioDiagnostics?: (event: { blocks: number; pendingBlocks: number; speechStarted: number; speechEnded: number }) => void,
 ): Promise<MeetingCapture> {
   if (mode === 'meeting' && !navigator.mediaDevices?.getDisplayMedia) throw new Error('Tab audio capture is unavailable in this browser or context.')
   if (mode === 'microphone' && !navigator.mediaDevices?.getUserMedia) throw new Error('Microphone capture is unavailable in this browser or context.')
@@ -227,6 +231,10 @@ async function startPhraseCapture(
   let inputMuted = false
   let lastActivityAt = -Infinity
   let captureStartedAtMs: number | null = null
+  let blockCount = 0
+  let speechStarted = 0
+  let speechEnded = 0
+  let lastDiagnosticsAt = -Infinity
   const cleanup = async () => {
     if (stopped) return
     stopped = true
@@ -252,9 +260,9 @@ async function startPhraseCapture(
         phraseEncodedAtMs: performance.now(), phraseId: timing.phraseId ?? crypto.randomUUID(),
       })
       else onDrop()
-    }, onDrop, {}, onInterim ? (samples, phraseId, revision) => {
+    }, onDrop, {}, onInterim ? (samples, phraseId, revision, speechStartAtMs) => {
       const wav = encodePcmWav(samples, context!.sampleRate, OUTPUT_RATE)
-      return wav.byteLength <= MAX_INTERIM_WAV_BYTES && onInterim(wav, phraseId, revision)
+      return wav.byteLength <= MAX_INTERIM_WAV_BYTES && onInterim(wav, phraseId, revision, speechStartAtMs)
     } : undefined, Math.max(1500, Math.min(5000, Number(import.meta.env.VITE_INTERIM_INTERVAL_MS) || 1800)))
     moduleUrl = URL.createObjectURL(new Blob([captureWorkletCode], { type: 'text/javascript' }))
     await context.audioWorklet.addModule(moduleUrl)
@@ -270,12 +278,21 @@ async function startPhraseCapture(
         onDroppedSamples?.(block.droppedSamples, discardedPhrase, block.overflowEvents ?? 0)
       }
       if (!paused && !inputMuted && block?.samples.length) {
+        blockCount++
+        const activeBefore = segmenter.hasActivePhrase()
         const audioTime = block.capturedAtAudioTime
         const now = performance.now()
         const capturedAtMs = audioTime !== undefined && Number.isFinite(context!.currentTime)
           ? now - Math.max(0, (context!.currentTime - audioTime) * 1000)
           : now
         segmenter.push(block.samples, capturedAtMs)
+        const activeAfter = segmenter.hasActivePhrase()
+        if (!activeBefore && activeAfter) speechStarted++
+        if (activeBefore && !activeAfter) speechEnded++
+        if (onAudioDiagnostics && now - lastDiagnosticsAt >= 1000) {
+          onAudioDiagnostics({ blocks: blockCount, pendingBlocks: block.pendingBlocks ?? 0, speechStarted, speechEnded })
+          lastDiagnosticsAt = now
+        }
         if (onActivity && now - lastActivityAt >= 100) {
           let sum = 0
           for (const sample of block.samples) sum += sample * sample
@@ -290,6 +307,7 @@ async function startPhraseCapture(
     await context.resume()
     const supported = mode === 'meeting' && Boolean((navigator.mediaDevices.getSupportedConstraints?.() as MediaTrackSupportedConstraints & { suppressLocalAudioPlayback?: boolean } | undefined)?.suppressLocalAudioPlayback)
     return {
+      sampleRate: context.sampleRate,
       originalMuteSupported: supported,
       pause: () => { paused = true; segmenter.reset(); onActivity?.(0) },
       resume: () => { if (!stopped) { if (captureStartedAtMs === null) captureStartedAtMs = performance.now(); paused = false } },

@@ -17,6 +17,7 @@ interface Callbacks {
   onClose: (reason: string) => void
   onDrop: () => void
   onQueueChange?: (depth: number) => void
+  onInterimTiming?: (speechStartToCaptionMs: number | null) => void
 }
 
 export function socketUrl(base = apiBase): string {
@@ -34,7 +35,7 @@ export class TranslationSocket {
   private intentionalClose = false
   private speechFallbackUsed = false
   private interimEnabled = false
-  private interimInFlight: { phraseId: string; revision: number } | null = null
+  private interimInFlight: { phraseId: string; revision: number; speechStartAtMs: number | null } | null = null
 
   constructor(private callbacks: Callbacks) {}
 
@@ -94,6 +95,10 @@ export class TranslationSocket {
           if (!settled) { settled = true; window.clearTimeout(timeout); resolve() }
         }
         if (message.type === 'interim_caption' || message.type === 'interim_error') {
+          if (message.type === 'interim_caption' && this.interimInFlight?.phraseId === message.phrase_id && this.interimInFlight.revision === message.revision) {
+            const start = this.interimInFlight.speechStartAtMs
+            this.callbacks.onInterimTiming?.(start !== null && receivedAtMs >= start ? receivedAtMs - start : null)
+          }
           if (this.interimInFlight?.phraseId === message.phrase_id && this.interimInFlight.revision === message.revision) this.interimInFlight = null
           if (message.type === 'interim_error' && ['interim_limit', 'interim_rate_limit', 'interim_unavailable'].includes(message.code)) this.interimEnabled = false
           this.callbacks.onMessage(message)
@@ -162,12 +167,12 @@ export class TranslationSocket {
   }
 
   /** Best-effort preview. Never queued or replayed; a final phrase has priority. */
-  sendInterim(wav: ArrayBuffer, phraseId: string, revision: number): boolean {
+  sendInterim(wav: ArrayBuffer, phraseId: string, revision: number, speechStartAtMs: number | null = null): boolean {
     if (!this.interimEnabled || !this.socket || this.socket.readyState !== WebSocket.OPEN ||
         this.inflight || this.queued.length > 0 || this.interimInFlight ||
         wav.byteLength > 256_000 || this.socket.bufferedAmount > 512_000) return false
     try {
-      this.interimInFlight = { phraseId, revision }
+      this.interimInFlight = { phraseId, revision, speechStartAtMs }
       this.socket.send(JSON.stringify({ type: 'interim_audio', phrase_id: phraseId, revision, audio_format: 'wav' }))
       this.socket.send(wav)
       return true
