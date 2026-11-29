@@ -344,6 +344,9 @@ def test_final_audio_respects_per_user_ai_quota(ws_harness: AuthHarness) -> None
         assert limited["code"] == "rate_limited"
         assert limited["recoverable"] is True
         socket.send_json({"type": "stop"})
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+        assert closed.value.code == 1000
     assert ws_harness.ws_service.transcribe.await_count == 1
 
 

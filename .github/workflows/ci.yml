@@ -75,4 +75,5 @@ jobs:
           docker run --rm talkbuddy-backend-ci python -m pip check
           docker run --rm talkbuddy-backend-ci python -c "from importlib.metadata import version; assert version('pip') == '26.3'; assert version('setuptools') == '84.2.1'"
       - run: docker build -t talkbuddy-frontend-ci -f frontend/Dockerfile .
-      - run: docker run --rm talkbuddy-frontend-ci nginx -t
+      - name: Validate Nginx configuration with Compose service DNS
+        run: docker run --rm --add-host=backend:127.0.0.1 talkbuddy-frontend-ci nginx -t
