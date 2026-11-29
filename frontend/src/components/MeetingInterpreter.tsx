@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, Captions, Headphones, Mic2, Pause, Play, Radio, Square, Volume2, VolumeX } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
+import { useFeatureMemory } from '../contexts/FeatureMemoryContext'
 import { LanguageSelect } from './LanguageSelect'
 import { LatencyDiagnostics } from './LatencyDiagnostics'
 import { TranscriptExportControls } from './TranscriptExportControls'
@@ -84,6 +85,7 @@ function PhrasePanel({ title, icon, results, field, empty, pending, language, in
 
 export function MeetingInterpreter({ preferences, microphoneActive, onActiveChange, mode = 'meeting' }: Props) {
   const location = useLocation()
+  const { transfer, saveDiagnostics } = useFeatureMemory()
   const [source, setSource] = useState<SourceLanguage>('auto')
   const [target, setTarget] = useState<Language>('hi')
   const [saveHistory, setSaveHistory] = useState(false)
@@ -624,11 +626,13 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
       sessionDurationMs={sessionStartClock === null ? null : Math.max(0, (sessionEndClock ?? performance.now()) - sessionStartClock)}
       connectionDurationMs={connectionStartClock === null ? lastConnectionDurationMs : Math.max(0, performance.now() - connectionStartClock)}
       recentErrors={recentErrors} expanded={location.hash === '#diagnostics'} onReset={resetDiagnostics}
+      onSnapshot={sessionStartClock !== null || capturedPhrases > 0 || phraseCount > 0 ? saveDiagnostics : undefined}
     />
     {notice && <p role="status" className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-surface)] px-4 py-3 text-sm text-[var(--color-warning)]">{notice}</p>}
     {error && <ErrorMessage message={error} />}
     <div className="grid min-w-0 gap-4 md:grid-cols-2"><PhrasePanel title="Original speech" icon={<Captions size={17} className="text-muted" />} results={results.slice(-30)} field="original" empty="Completed spoken phrases will appear here after transcription." pending={processing} interim={interim} /><PhrasePanel title="Translated speech" icon={<Volume2 size={17} className="text-accent" />} results={results.slice(-30)} field="translated" empty="Translated captions will appear here. Playback requires a compatible browser voice." pending={processing} language={targetName} /></div>
     <TranscriptExportControls session={exportSession} entries={exportEntries} truncated={exportTruncated} />
+    <Card className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4"><div><h2 className="text-sm font-semibold">Use this transcript in Meeting Intelligence</h2><p className="mt-1 text-xs text-muted">Only finalized captions are copied into temporary page memory. Leaving an active session asks for confirmation and stops capture.</p></div><Button type="button" disabled={!exportSession || !exportEntries.length} onClick={() => { if (exportSession) transfer({ session: exportSession, entries: exportEntries, truncated: exportTruncated }) }}>Prepare finalized transcript</Button><Link to="/meeting-intelligence" className="btn-secondary">Open Meeting Intelligence</Link></Card>
     <MeetingIntelligence key={exportSession?.id || 'empty'} session={exportSession} entries={exportEntries} truncated={exportTruncated} onDiagnostic={(kind, elapsed) => setMeetingStats((current) => kind === 'summary' ? { ...current, summaryRequests: current.summaryRequests + 1, lastSummaryMs: elapsed } : { ...current, questionRequests: current.questionRequests + 1, lastQuestionMs: elapsed })} />
   </section>
 }

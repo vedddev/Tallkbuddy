@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { MeetingInterpreter } from '../components/MeetingInterpreter'
@@ -6,6 +7,11 @@ import * as meetingAudio from '../lib/meetingAudio'
 import { TranslationSocket } from '../lib/socket'
 import { languageRegistry } from '../lib/languageRegistry'
 import { reconnectDelayMs } from '../components/MeetingInterpreter'
+import { FeatureMemoryProvider, useFeatureMemory } from '../contexts/FeatureMemoryContext'
+
+vi.mock('../contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner-a' }, loading: false }) }))
+function TranscriptProbe() { const { transcript } = useFeatureMemory(); return <output aria-label="prepared transcript">{transcript?.entries.map((entry) => entry.original).join(' | ') || 'none'}</output> }
+function renderInterpreter(view: ReactElement) { return render(<FeatureMemoryProvider>{view}</FeatureMemoryProvider>) }
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
@@ -35,7 +41,7 @@ it('replaces interim revisions with the final caption and excludes previews from
     receive(value: object) { this.onmessage?.({ data: JSON.stringify(value) }) }
   }
   vi.stubGlobal('WebSocket', FakeWebSocket)
-  render(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  render(<FeatureMemoryProvider><MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /><TranscriptProbe /></MemoryRouter></FeatureMemoryProvider>)
   fireEvent.click(screen.getByLabelText(/Experimental interim captions/))
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(FakeWebSocket.latest).toBeDefined())
@@ -55,6 +61,9 @@ it('replaces interim revisions with the final caption and excludes previews from
   expect(screen.queryByLabelText('Provisional caption')).not.toBeInTheDocument()
   expect(screen.getByText('Hello everyone')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Download TXT' })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Prepare finalized transcript' }))
+  expect(screen.getByLabelText('prepared transcript')).toHaveTextContent('Hello everyone')
+  expect(screen.getByLabelText('prepared transcript')).not.toHaveTextContent('Hel |')
   act(() => FakeWebSocket.latest.receive({ type: 'interim_caption', phrase_id: phraseId, revision: 3, text: 'Late', is_final: false }))
   expect(screen.queryByText('Late')).not.toBeInTheDocument()
 })
@@ -86,7 +95,7 @@ it('pauses on a dropped connection, reconnects once, and never replays the old p
     receive(value: object) { this.onmessage?.({ data: JSON.stringify(value) }) }
   }
   vi.stubGlobal('WebSocket', FakeWebSocket)
-  render(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1))
   await act(async () => { FakeWebSocket.instances[0].open(); FakeWebSocket.instances[0].receive({ type: 'ready', target_language: 'hi', source_language: null, audio_format: 'wav' }) })
@@ -109,7 +118,7 @@ it('starts microphone mode only after a click, uses the selected device, and sto
   vi.spyOn(TranslationSocket.prototype, 'connect').mockResolvedValue(undefined)
   vi.spyOn(TranslationSocket.prototype, 'stop').mockResolvedValue(undefined)
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { enumerateDevices: vi.fn().mockResolvedValue([{ kind: 'audioinput', deviceId: 'mic-1', label: 'USB microphone' }]) } })
-  render(<MemoryRouter><MeetingInterpreter mode="microphone" preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter mode="microphone" preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   expect(startCapture).not.toHaveBeenCalled()
   await waitFor(() => expect(screen.getByRole('option', { name: 'USB microphone' })).toBeInTheDocument())
   fireEvent.change(screen.getByLabelText('Microphone device'), { target: { value: 'mic-1' } })
@@ -135,7 +144,7 @@ it('mutes only the selected microphone and stops when that device disappears', a
     addEventListener: vi.fn((_name: string, handler: () => void) => { deviceChange = handler }),
     removeEventListener: vi.fn(),
   } })
-  render(<MemoryRouter><MeetingInterpreter mode="microphone" preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter mode="microphone" preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   await waitFor(() => expect(screen.getByRole('option', { name: 'USB microphone' })).toBeInTheDocument())
   fireEvent.change(screen.getByLabelText('Microphone device'), { target: { value: 'mic-1' } })
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
@@ -182,7 +191,7 @@ it('suppresses microphone capture only while translated speech is audible and ig
     receive(message: object) { this.onmessage?.({ data: JSON.stringify(message) }) }
   }
   vi.stubGlobal('WebSocket', FakeWebSocket)
-  render(<MemoryRouter><MeetingInterpreter mode="microphone" preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter mode="microphone" preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   fireEvent.click(screen.getByRole('checkbox', { name: /Suppress microphone during translated speech/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(FakeWebSocket.latest).toBeDefined())
@@ -207,7 +216,7 @@ it('shows microphone permission denial and does not connect', async () => {
   vi.spyOn(meetingAudio, 'startMicrophoneCapture').mockRejectedValue(new Error('Microphone access was denied. Allow microphone access in browser site settings and try again.'))
   const connect = vi.spyOn(TranslationSocket.prototype, 'connect')
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { enumerateDevices: vi.fn().mockResolvedValue([]) } })
-  render(<MemoryRouter><MeetingInterpreter mode="microphone" preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter mode="microphone" preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Microphone access was denied'))
   expect(connect).not.toHaveBeenCalled()
@@ -216,7 +225,7 @@ it('shows microphone permission denial and does not connect', async () => {
 it('asks for tab capture from Start and shows a useful permission error', async () => {
   const getDisplayMedia = vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError'))
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getDisplayMedia } })
-  render(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Tab sharing was denied'))
   expect(getDisplayMedia).toHaveBeenCalledOnce()
@@ -229,7 +238,7 @@ it('keeps the selected language and sends it through the WebSocket configuration
     setOriginalMuted: vi.fn().mockResolvedValue(true), originalMuteSupported: true,
   })
   const connect = vi.spyOn(TranslationSocket.prototype, 'connect').mockResolvedValue(undefined)
-  render(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   const target = screen.getByLabelText('Interpret') as HTMLSelectElement
   const options = Array.from(target.options).filter((option) => option.value !== 'auto')
   expect(options.map((option) => option.value)).toEqual(languageRegistry.map((entry) => entry.code))
@@ -263,7 +272,7 @@ it('keeps translated captions visible when the selected browser voice is missing
     receive(message: object) { this.onmessage?.({ data: JSON.stringify(message) }) }
   }
   vi.stubGlobal('WebSocket', FakeWebSocket)
-  render(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   fireEvent.change(screen.getByLabelText('Interpret'), { target: { value: 'ja' } })
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(FakeWebSocket.latest).toBeDefined())
@@ -318,7 +327,7 @@ it('shares a tab first, then starts, pauses, resumes, and stops without duplicat
   vi.spyOn(meetingAudio, 'startMeetingCapture').mockResolvedValue(capture)
   const connect = vi.spyOn(TranslationSocket.prototype, 'connect').mockResolvedValue(undefined)
   vi.spyOn(TranslationSocket.prototype, 'stop').mockResolvedValue(undefined)
-  render(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Share browser tab with audio' }))
   await waitFor(() => expect(screen.getByRole('status', { name: 'Tab shared' })).toBeInTheDocument())
   expect(connect).not.toHaveBeenCalled()
@@ -344,7 +353,7 @@ it('shows missing tab audio and connection failures while cleaning up capture', 
   const capture = { pause: vi.fn(), resume: vi.fn(), stop: vi.fn().mockResolvedValue(undefined), setOriginalMuted: vi.fn().mockResolvedValue(true), originalMuteSupported: true }
   const startCapture = vi.spyOn(meetingAudio, 'startMeetingCapture').mockRejectedValueOnce(new Error('No tab audio was shared. Select a browser tab and enable Share tab audio.')).mockResolvedValue(capture)
   vi.spyOn(TranslationSocket.prototype, 'connect').mockRejectedValue(new Error('Unable to connect to translation. Check that the backend is running.'))
-  render(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No tab audio was shared'))
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
@@ -359,7 +368,7 @@ it('shows permission-request state and a specific session authentication failure
   const capture = { pause: vi.fn(), resume: vi.fn(), stop: vi.fn().mockResolvedValue(undefined), setOriginalMuted: vi.fn().mockResolvedValue(true), originalMuteSupported: true }
   vi.spyOn(meetingAudio, 'startMeetingCapture').mockReturnValue(new Promise((resolve) => { grant = resolve }))
   vi.spyOn(TranslationSocket.prototype, 'connect').mockRejectedValue(new Error('Your session expired. Sign in again.'))
-  render(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   expect(screen.getByRole('status', { name: 'Requesting tab permission' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Start interpretation' })).toBeDisabled()
@@ -373,7 +382,7 @@ it('warns when original-tab muting is unsupported and keeps captions mode availa
     pause: vi.fn(), resume: vi.fn(), stop: vi.fn().mockResolvedValue(undefined),
     setOriginalMuted: vi.fn().mockResolvedValue(false), originalMuteSupported: false,
   })
-  render(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  renderInterpreter(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
   fireEvent.click(screen.getByRole('checkbox', { name: /Mute original tab audio/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Share browser tab with audio' }))
   await waitFor(() => expect(screen.getByText(/cannot mute the source tab/)).toBeInTheDocument())

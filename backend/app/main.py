@@ -3,12 +3,14 @@
 import asyncio
 import logging
 from time import perf_counter
+from urllib.parse import urlsplit
 from uuid import uuid4
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
@@ -62,6 +64,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "login": SlidingWindowRateLimiter(settings.auth_login_rate_limit, settings.auth_rate_window_seconds),
         "register": SlidingWindowRateLimiter(settings.auth_register_rate_limit, settings.auth_rate_window_seconds),
     }
+    application.state.ai_user_limiter = SlidingWindowRateLimiter(settings.ai_user_rate_limit, settings.ai_rate_window_seconds)
+    application.state.ai_interim_limiter = SlidingWindowRateLimiter(max(1, settings.ai_user_rate_limit // 2), settings.ai_rate_window_seconds)
     application.state.websocket_connections = ConnectionRegistry(settings.ws_max_connections_per_user)
     application.state.ai_provider_slots = asyncio.Semaphore(settings.ai_max_concurrent_provider_calls)
     application.state.meeting_limiter = SlidingWindowRateLimiter(settings.meeting_rate_limit, settings.meeting_rate_window_seconds)
@@ -76,6 +80,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         started = perf_counter()
         status_code = 500
         try:
+            raw_length = request.headers.get("content-length")
+            if raw_length is not None:
+                try:
+                    length = int(raw_length)
+                except ValueError:
+                    status_code = 400
+                    return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"}, headers={"X-Request-ID": request_id})
+                if length < 0 or length > settings.http_max_body_bytes:
+                    status_code = 413
+                    return JSONResponse(status_code=413, content={"detail": "Request body too large"}, headers={"X-Request-ID": request_id})
             response = await call_next(request)
             status_code = response.status_code
             response.headers["X-Request-ID"] = request_id
@@ -128,6 +142,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    if settings.app_env == "production":
+        # Validate the Host header independently of Origin/CSRF. The public URL
+        # is already checked by validate_deployment() above.
+        application.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=[urlsplit(settings.public_origin).hostname],
+            www_redirect=False,
+        )
     application.include_router(health_router, prefix="/api")
     application.include_router(diagnostics_router, prefix="/api")
     application.include_router(auth_router, prefix="/api")

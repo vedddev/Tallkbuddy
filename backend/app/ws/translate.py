@@ -712,6 +712,9 @@ async def translate_websocket(
                         code = "interim_busy"
                     if code is None and meta.revision <= latest_interim_revision.get(meta.phrase_id, 0):
                         code = "stale_revision"
+                    if code is None and websocket.app.state.ai_interim_limiter.retry_after(str(user_id)) is not None:
+                        metrics.increment("provider_rate_limited")
+                        code = "interim_rate_limit"
                     if code is not None:
                         if not await _send(websocket, InterimErrorMessage(
                             phrase_id=meta.phrase_id, revision=meta.revision,
@@ -751,6 +754,14 @@ async def translate_websocket(
                     validate_wav_chunk(audio, settings.ws_max_audio_bytes)
                 except InvalidAudioChunk:
                     if not await _error(websocket, "invalid_audio", "Invalid or incomplete WAV chunk", True):
+                        return
+                    continue
+
+                retry_after = websocket.app.state.ai_user_limiter.retry_after(str(user_id))
+                if retry_after is not None:
+                    metrics.increment("provider_rate_limited")
+                    pending_request_id = None
+                    if not await _error(websocket, "rate_limited", "AI request limit reached; try again shortly", True):
                         return
                     continue
 

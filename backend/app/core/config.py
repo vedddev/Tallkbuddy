@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     diagnostics_sample_window_seconds: int = Field(default=300, ge=10, le=3600)
     diagnostics_max_samples: int = Field(default=100, ge=1, le=1000)
     health_check_timeout_seconds: float = Field(default=3.0, ge=0.1, le=30.0)
+    http_max_body_bytes: int = Field(default=11 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
     cors_origins: list[str] = Field(default_factory=list)
     public_origin: str | None = None
     database_url: str | None = None
@@ -60,6 +61,8 @@ class Settings(BaseSettings):
     ai_max_text_chars: int = Field(default=5000, ge=1, le=20000)
     ai_max_concurrent_provider_calls: int = Field(default=8, ge=1, le=100)
     ai_provider_queue_timeout_seconds: float = Field(default=5.0, ge=0.1, le=60.0)
+    ai_user_rate_limit: int = Field(default=120, ge=1, le=1000)
+    ai_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
     meeting_max_input_tokens: int = Field(default=12000, ge=2000, le=32000)
     meeting_max_output_tokens: int = Field(default=2500, ge=500, le=8000)
     meeting_max_chunks: int = Field(default=12, ge=1, le=32)
@@ -98,10 +101,14 @@ class Settings(BaseSettings):
     def validate_deployment(self) -> None:
         """Fail before serving traffic when production secrets or origins are unsafe."""
 
+        if "*" in self.cors_origins:
+            raise RuntimeError("Wildcard credentialed CORS is not allowed")
         if self.app_env != "production":
             return
         if self.diagnostics_system_enabled:
             raise RuntimeError("Detailed system diagnostics cannot be enabled in production")
+        if self.http_max_body_bytes <= self.ai_max_audio_bytes:
+            raise RuntimeError("HTTP_MAX_BODY_BYTES must exceed AI_MAX_AUDIO_BYTES for multipart uploads")
         if not self.public_origin or not _valid_https_origin(self.public_origin):
             raise RuntimeError("PUBLIC_ORIGIN must be one exact HTTPS origin in production")
         if any(not _valid_https_origin(origin) for origin in self.cors_origins):

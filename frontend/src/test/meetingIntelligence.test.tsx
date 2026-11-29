@@ -49,7 +49,7 @@ it('generates only on click and allows grounded Q&A without storing history', as
   expect(summarize.mock.calls[0][0].phrases).toHaveLength(2)
   expect(summarize.mock.calls[0][1]).toBe('mr')
   expect(summarize.mock.calls[0][0]).toMatchObject({ selection: 'bilingual', omitted_before: 4 })
-  expect(screen.getByText(/earlier phrases left browser memory/)).toBeInTheDocument()
+  expect(screen.getByText(/phrases are not in this snapshot/)).toBeInTheDocument()
   expect(screen.getByText(/Reports and questions stay in this page/)).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Ask about this meeting'), { target: { value: 'Who prepares notes?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }))

@@ -55,6 +55,11 @@ export function diagnosticReport(records: PhraseTimingRecord[], counters: Diagno
     latency: {
       caption: advancedLatencyStats(records, 'captionMs'),
       playback: advancedLatencyStats(records, 'totalMs'),
+      stt: advancedLatencyStats(records, 'sttMs'),
+      translation: advancedLatencyStats(records, 'translationMs'),
+      tts: advancedLatencyStats(records, 'ttsMs'),
+      websocketRoundTrip: advancedLatencyStats(records, 'roundTripMs'),
+      playbackQueue: advancedLatencyStats(records, 'queueWaitMs'),
       firstInterimMs: counters.firstInterimMs,
     },
     audio: {
@@ -88,6 +93,11 @@ export function diagnosticReportText(report: ReturnType<typeof diagnosticReport>
     `Capture: ${report.status.capture}; connection: ${report.status.connection}`,
     `Caption latency: ${JSON.stringify(report.latency.caption)}`,
     `Playback latency: ${JSON.stringify(report.latency.playback)}`,
+    `STT latency (server): ${JSON.stringify(report.latency.stt)}`,
+    `Translation latency (server): ${JSON.stringify(report.latency.translation)}`,
+    `TTS latency (server): ${JSON.stringify(report.latency.tts)}`,
+    `WebSocket round trip (browser): ${JSON.stringify(report.latency.websocketRoundTrip)}`,
+    `Playback queue (browser): ${JSON.stringify(report.latency.playbackQueue)}`,
     `Audio: ${JSON.stringify(report.audio)}`,
     `WebSocket: ${JSON.stringify(report.websocket)}`,
     `Playback: ${JSON.stringify(report.playback)}`,

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, LogOut, Menu, Moon, PanelLeftClose, Sun, UserRound, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Globe2, LogOut, Menu, Moon, PanelLeftClose, Search, Sun, UserRound, X } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { Dropdown } from './ui/Controls'
 import { Logo } from './Logo'
 import { currentPage, isActive, navigationSections } from './navigation/items'
+import { CommandPalette } from './navigation/CommandPalette'
+import { OnboardingTour } from './OnboardingTour'
 
 const SIDEBAR_KEY = 'talkbuddy-sidebar-collapsed'
 export function AppShell({ children }: { children: ReactNode }) {
@@ -14,6 +16,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   })
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [pageMotion, setPageMotion] = useState(true)
   const [logoutError, setLogoutError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const { user, logout } = useAuth()
@@ -27,6 +31,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mainRef = useRef<HTMLElement>(null)
   const previousRouteRef = useRef(location.pathname + location.hash)
   const page = currentPage(location.pathname, location.hash)
+
+  useEffect(() => {
+    setPageMotion(false)
+    const frame = window.requestAnimationFrame(() => setPageMotion(true))
+    return () => window.cancelAnimationFrame(frame)
+  }, [location.pathname])
+
+  useEffect(() => {
+    const shortcut = (event: globalThis.KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setDrawerOpen(false)
+        setProfileOpen(false)
+        setPaletteOpen(true)
+      }
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [])
 
   useEffect(() => {
     try { window.localStorage.setItem(SIDEBAR_KEY, String(collapsed)) } catch { /* storage can be unavailable */ }
@@ -101,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside ref={drawerRef} role={drawerOpen ? 'dialog' : undefined} aria-label={drawerOpen ? 'Navigation drawer' : undefined} aria-modal={drawerOpen ? true : undefined} onKeyDown={trapDrawerFocus}
         className={`fixed inset-y-0 left-0 z-40 flex w-[min(84vw,280px)] min-w-0 flex-col overflow-y-auto bg-sidebar transition-[transform,width,visibility] duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 lg:visible ${drawerOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
         <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-4">
-          <Logo to="/overview" compact={collapsed && !drawerOpen} />
+          <Logo to="/dashboard" compact={collapsed && !drawerOpen} />
           <button ref={drawerCloseRef} type="button" className="icon-btn lg:hidden" onClick={() => { setDrawerOpen(false); menuTriggerRef.current?.focus() }} aria-label="Close navigation"><X size={18} /></button>
           {!collapsed && <button type="button" className="icon-btn hidden lg:inline-grid" onClick={() => setCollapsed(true)} aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><PanelLeftClose size={18} /></button>}
         </div>
@@ -110,7 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {navigationSections.map((section) => <div key={section.label} className="mb-4">
             <p className={`px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.15em] text-muted ${collapsed && !drawerOpen ? 'lg:sr-only' : ''}`}>{section.label}</p>
             <ul className="space-y-1">{section.items.map(({ to, label, icon: Icon }) => {
-              const destination = to === '/meeting#diagnostics' && location.pathname === '/microphone' ? '/microphone#diagnostics' : to
+              const destination = to
               const active = isActive(destination, location.pathname, location.hash)
               return <li key={to}><Link to={destination} aria-current={active ? 'page' : undefined} title={collapsed ? label : undefined} onClick={() => setDrawerOpen(false)} className={`flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors duration-150 ${active ? 'bg-raised text-accent' : 'text-muted hover:bg-raised hover:text-foreground'}`}><Icon size={17} className="shrink-0" aria-hidden="true" /><span className={collapsed && !drawerOpen ? 'lg:sr-only' : ''}>{label}</span></Link></li>
             })}
@@ -124,19 +147,21 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="min-w-0">
         <header className="flex h-16 min-w-0 items-center justify-between gap-3 bg-sidebar px-4 md:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2"><button ref={menuTriggerRef} type="button" className="icon-btn lg:hidden" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><Menu size={19} /></button><span className="hidden text-xs text-muted sm:inline">TalkBuddy</span><ChevronRight size={14} className="hidden text-muted sm:inline" aria-hidden="true" />{page.parent && <><span className="hidden text-xs text-muted sm:inline">{page.parent}</span><ChevronRight size={14} className="hidden text-muted sm:inline" aria-hidden="true" /></>}<span className="truncate text-sm font-semibold">{page.title}</span></div>
-          <div className="flex items-center gap-1"><Dropdown label={`Theme: ${preference}`} triggerContent={theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />} items={[
+          <div className="flex items-center gap-1"><button type="button" className="icon-btn sm:w-auto sm:gap-2 sm:px-3" onClick={() => setPaletteOpen(true)} aria-label="Open command palette" title="Search pages (Ctrl+K)"><Search size={18} aria-hidden="true" /><span className="hidden text-xs sm:inline">Search</span><kbd className="hidden rounded border border-line px-1 text-[10px] text-muted lg:inline">⌘/Ctrl K</kbd></button><Dropdown label={`Theme: ${preference}`} triggerContent={theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />} items={[
             { label: 'Dark theme', onSelect: () => setTheme('dark') },
             { label: 'Light theme', onSelect: () => setTheme('light') },
             { label: 'System theme', onSelect: () => setTheme('system') },
           ]} />
             <div ref={profileRef} className="relative"><button type="button" className="flex h-9 items-center gap-2 rounded-md px-1.5 text-sm transition-colors duration-150 hover:bg-raised" aria-label="User profile" aria-expanded={profileOpen} aria-haspopup="true" onClick={() => setProfileOpen((value) => !value)}><span className="grid h-7 w-7 place-items-center rounded-md bg-raised text-[11px] font-semibold text-accent">{user?.name.slice(0, 2).toUpperCase()}</span><span className="hidden max-w-28 truncate text-xs font-medium sm:inline">{user?.name}</span><ChevronDown size={14} className="text-muted" aria-hidden="true" /></button>
-              {profileOpen && <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-lg border border-line bg-surface p-1.5 shadow-xl"><div className="border-b border-line px-2.5 py-2"><p className="truncate text-xs font-semibold">{user?.name}</p><p className="truncate text-xs text-muted">{user?.email}</p></div><Link to="/settings#account" onClick={() => setProfileOpen(false)} className="mt-1 flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-foreground hover:bg-raised"><UserRound size={15} />Profile</Link><button type="button" disabled={signingOut} onClick={() => void handleLogout()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-foreground hover:bg-raised"><LogOut size={15} />Sign out</button></div>}
+              {profileOpen && <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-lg border border-line bg-surface p-1.5 shadow-xl"><div className="border-b border-line px-2.5 py-2"><p className="truncate text-xs font-semibold">{user?.name}</p><p className="truncate text-xs text-muted">{user?.email}</p></div><Link to="/profile" onClick={() => setProfileOpen(false)} className="mt-1 flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-foreground hover:bg-raised"><UserRound size={15} />Profile</Link><Link to="/" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-foreground hover:bg-raised"><Globe2 size={15} />Public site</Link><button type="button" disabled={signingOut} onClick={() => void handleLogout()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-foreground hover:bg-raised"><LogOut size={15} />Sign out</button></div>}
             </div>
           </div>
         </header>
         {logoutError && <p role="alert" className="alert-error mx-4 mt-4 md:mx-6 lg:mx-8">{logoutError}</p>}
-        <main ref={mainRef} id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1400px] px-4 pb-12 pt-6 outline-none md:px-6 lg:px-8 lg:pt-8"><div key={location.pathname} className="page-enter min-w-0">{children}</div></main>
+        <main ref={mainRef} id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1400px] px-4 pb-12 pt-6 outline-none md:px-6 lg:px-8 lg:pt-8"><div className={`${pageMotion ? 'page-enter ' : ''}min-w-0`}>{children}</div></main>
       </div>
     </div>
+    <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={(to) => navigate(to)} />
+    <OnboardingTour />
   </div>
 }

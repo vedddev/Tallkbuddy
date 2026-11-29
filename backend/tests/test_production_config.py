@@ -26,7 +26,7 @@ def settings(**overrides: object) -> Settings:
 
 def test_valid_production_configuration_starts_without_opening_database() -> None:
     application = create_app(settings())
-    with TestClient(application) as client:
+    with TestClient(application, base_url="https://talkbuddy.example") as client:
         response = client.get("/api/health")
     assert response.status_code == 200
     assert application.state.settings.cookie_secure is True
@@ -46,6 +46,7 @@ def test_valid_production_configuration_starts_without_opening_database() -> Non
         {"database_url": "postgresql+asyncpg://user:replace-with-password@db.example/talkbuddy"},
         {"groq_api_key": None},
         {"groq_api_key": "your_groq_api_key_here"},
+        {"http_max_body_bytes": 1024},
         {"azure_speech_key": "test-only-azure", "azure_speech_region": None},
         {"azure_speech_key": None, "azure_speech_region": "eastus"},
     ],
@@ -73,7 +74,7 @@ def test_production_http_origin_and_cors_reject_forged_host() -> None:
         yield object()
 
     application.dependency_overrides[get_db_session] = unused_database_session
-    with TestClient(application) as client:
+    with TestClient(application, base_url="https://talkbuddy.example") as client:
         forged = client.post(
             "/api/auth/register", json={},
             headers={"Host": "evil.example", "Origin": "https://evil.example"},
@@ -86,6 +87,8 @@ def test_production_http_origin_and_cors_reject_forged_host() -> None:
             "/api/auth/register",
             headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"},
         )
-    assert forged.status_code == 403
-    assert trusted.status_code == 422
+        host_only = client.get("/api/health", headers={"Host": "evil.example"})
+    assert forged.status_code == 400
+    assert trusted.status_code == 400
     assert preflight.status_code == 400
+    assert host_only.status_code == 400

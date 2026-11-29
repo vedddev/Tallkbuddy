@@ -1,0 +1,11 @@
+User-agent: *
+Disallow: /dashboard
+Disallow: /overview
+Disallow: /translate
+Disallow: /microphone
+Disallow: /meeting
+Disallow: /history
+Disallow: /settings
+Disallow: /workspace
+Disallow: /login
+Disallow: /register

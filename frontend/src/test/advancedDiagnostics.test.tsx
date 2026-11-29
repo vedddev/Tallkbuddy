@@ -36,6 +36,9 @@ it('exports only whitelisted local diagnostic counters and no speech or identity
   expect(report.source).toBe('microphone')
   expect(report.audio.pendingAudioBlocks).toBe(2)
   expect(report.latency.caption.count).toBe(1)
+  expect(report.latency.stt.count).toBe(0)
+  expect(report.latency.stt.p50Ms).toBeNull()
+  expect(diagnosticReport([{ ...record, sttMs: 120, translationMs: 80, ttsMs: 90 }], counters).latency.stt.p50Ms).toBe(120)
   for (const privateValue of ['private transcript', 'private translation', 'private-phrase', 'email', 'cookie', 'deviceId']) {
     expect(exported).not.toContain(privateValue)
   }

@@ -31,11 +31,23 @@ from app.glossary.service import load_entries, matched_guidance
 router = APIRouter(prefix="/ai", tags=["ai"], dependencies=[Depends(require_trusted_origin)])
 
 
+def require_ai_quota(
+    request: Request, authenticated: AuthenticatedSession = Depends(require_csrf),
+) -> AuthenticatedSession:
+    """Bound billable AI requests per user within this backend process."""
+
+    retry_after = request.app.state.ai_user_limiter.retry_after(str(authenticated.user.id))
+    if retry_after is not None:
+        request.app.state.metrics.increment("provider_rate_limited")
+        raise HTTPException(status_code=429, detail="AI request limit reached", headers={"Retry-After": str(retry_after)})
+    return authenticated
+
+
 @router.post("/transcribe", response_model=TranscriptionResponse)
 async def transcribe_audio(
     request: Request,
     audio: UploadFile = File(...),
-    _authenticated: AuthenticatedSession = Depends(require_csrf),
+    _authenticated: AuthenticatedSession = Depends(require_ai_quota),
     service: AIService = Depends(get_ai_service),
 ) -> TranscriptionResponse:
     settings: Settings = request.app.state.settings
@@ -47,7 +59,7 @@ async def transcribe_audio(
 async def translate_text(
     request: Request,
     payload: TranslationRequest,
-    authenticated: AuthenticatedSession = Depends(require_csrf),
+    authenticated: AuthenticatedSession = Depends(require_ai_quota),
     service: AIService = Depends(get_ai_service),
     db: AsyncSession = Depends(get_db_session),
     idempotency_key: UUID | None = Header(default=None, alias="Idempotency-Key"),
@@ -102,7 +114,7 @@ async def speech_translate(
     target_language: str = Form(...),
     save_history: bool = Form(False),
     session_id: UUID | None = Form(None),
-    authenticated: AuthenticatedSession = Depends(require_csrf),
+    authenticated: AuthenticatedSession = Depends(require_ai_quota),
     service: AIService = Depends(get_ai_service),
     db: AsyncSession = Depends(get_db_session),
     idempotency_key: UUID | None = Header(default=None, alias="Idempotency-Key"),

@@ -2,7 +2,14 @@ import type { GlossaryEntry, Language, Page, Preferences, SessionDetail, Transla
 import type { MeetingAnswer, MeetingReport, MeetingSnapshot } from './meetingIntelligence'
 
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim()
-export const apiBase = configuredBase || window.location.origin
+export function resolveApiBase(configured: string | undefined, currentOrigin: string, production: boolean): string {
+  const parsed = new URL(configured || currentOrigin, currentOrigin)
+  if (production && parsed.origin !== currentOrigin) {
+    throw new Error('Production API must use the page origin')
+  }
+  return parsed.origin
+}
+export const apiBase = resolveApiBase(configuredBase, window.location.origin, import.meta.env.PROD)
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {

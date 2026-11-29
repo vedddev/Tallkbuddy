@@ -19,6 +19,7 @@ export function LatencyDiagnostics({
   lastQuestionMs = null, firstInterimMs = null, sessionDurationMs = null,
   connectionDurationMs = null, recentErrors = [], expanded = false, audioBlocks = 0, pendingAudioBlocks = 0,
   speechStarted = 0, speechEnded = 0, sourceDisconnects = 0,
+  onSnapshot,
 }: {
   records: PhraseTimingRecord[]
   connection: string
@@ -57,6 +58,7 @@ export function LatencyDiagnostics({
   speechStarted?: number
   speechEnded?: number
   sourceDisconnects?: number
+  onSnapshot?: (report: ReturnType<typeof diagnosticReport>) => void
 }) {
   const detailsRef = useRef<HTMLDetailsElement>(null)
   const [preview, setPreview] = useState(false)
@@ -82,6 +84,7 @@ export function LatencyDiagnostics({
     speechProvider, meetingSummaryRequests, meetingQuestionRequests, lastSummaryMs, lastQuestionMs,
     firstInterimMs, sessionDurationMs, connectionDurationMs, recentErrors,
   })
+  useEffect(() => { onSnapshot?.(report) })
   const downloadReport = (format: 'json' | 'txt') => {
     if (!preview) return
     const body = format === 'json' ? JSON.stringify(report, null, 2) + '\n' : diagnosticReportText(report)

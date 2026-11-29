@@ -6,7 +6,7 @@ import { meetingReportPrintHtml, meetingReportText, meetingSnapshot, type Meetin
 import type { TranscriptEntry, TranscriptSelection, TranscriptSession } from '../lib/transcriptExport'
 import type { Language } from '../lib/types'
 
-interface Props { session: TranscriptSession | null; entries: TranscriptEntry[]; truncated?: number; onDiagnostic?: (kind: 'summary' | 'ask', durationMs: number, success: boolean) => void }
+interface Props { session: TranscriptSession | null; entries: TranscriptEntry[]; truncated?: number; onDiagnostic?: (kind: 'summary' | 'ask', durationMs: number, success: boolean) => void; onReportPresence?: (present: boolean) => void }
 
 function EvidenceList({ title, items }: { title: string; items: ReferencedPoint[] }) {
   return <section className="min-w-0"><h4 className="text-sm font-semibold">{title}</h4>{items.length ? <ul className="mt-2 space-y-2">{items.map((item, index) =>
@@ -37,7 +37,7 @@ function printReport(report: MeetingReport): boolean {
   return true
 }
 
-export function MeetingIntelligence({ session, entries, truncated = 0, onDiagnostic }: Props) {
+export function MeetingIntelligence({ session, entries, truncated = 0, onDiagnostic, onReportPresence }: Props) {
   const [selection, setSelection] = useState<TranscriptSelection>('original')
   const [language, setLanguage] = useState<Language>((session?.targetLanguage || 'hi') as Language)
   const [report, setReport] = useState<MeetingReport | null>(null)
@@ -51,6 +51,7 @@ export function MeetingIntelligence({ session, entries, truncated = 0, onDiagnos
   const sequenceRef = useRef(0)
 
   useEffect(() => () => { sequenceRef.current++; controllerRef.current?.abort() }, [])
+  useEffect(() => { onReportPresence?.(Boolean(report || answer)) }, [report, answer, onReportPresence])
   useEffect(() => {
     if (entries.length) return
     sequenceRef.current++
@@ -59,6 +60,7 @@ export function MeetingIntelligence({ session, entries, truncated = 0, onDiagnos
     setBusy(null)
     setReport(null)
     setAnswer(null)
+    onReportPresence?.(false)
   }, [entries.length])
 
   const run = async (kind: 'summary' | 'ask') => {
@@ -76,10 +78,10 @@ export function MeetingIntelligence({ session, entries, truncated = 0, onDiagnos
     try {
       if (kind === 'summary') {
         const next = await api.summarizeMeeting(snapshot, language, controller.signal)
-        if (sequence === sequenceRef.current) { setReport(next); setAnswer(null); success = true }
+        if (sequence === sequenceRef.current) { onReportPresence?.(true); setReport(next); setAnswer(null); success = true }
       } else {
         const next = await api.askMeeting(snapshot, question.trim(), language, controller.signal)
-        if (sequence === sequenceRef.current) { setAnswer(next); success = true }
+        if (sequence === sequenceRef.current) { onReportPresence?.(true); setAnswer(next); success = true }
       }
     } catch (cause) {
       if (sequence === sequenceRef.current && !(cause instanceof DOMException && cause.name === 'AbortError')) {
@@ -95,7 +97,7 @@ export function MeetingIntelligence({ session, entries, truncated = 0, onDiagnos
     <div><h2 className="text-base font-semibold">Meeting Intelligence</h2><p className="mt-1 text-xs leading-5 text-muted">AI-generated and potentially inaccurate. Generate only when you choose; finalized transcript text is sent to the configured Groq LLM. Reports and questions stay in this page and are not saved to history.</p></div>
     <div className="grid gap-3 sm:grid-cols-2"><LanguageSelect id="summary-language" label="Summary language" value={language} onChange={(value) => setLanguage(value as Language)} /><label className="block text-xs font-semibold uppercase tracking-[.12em] text-muted">Transcript content<select aria-label="Transcript content for summary" value={selection} onChange={(event) => setSelection(event.target.value as TranscriptSelection)} className="field mt-2 w-full font-medium"><option value="original">Original</option><option value="translated">Translated</option><option value="bilingual">Bilingual</option></select></label></div>
     <div className="flex flex-wrap gap-2"><Button type="button" variant="primary" disabled={!entries.length || Boolean(busy)} onClick={() => void run('summary')}>{busy === 'summary' ? 'Generating summary…' : report ? 'Regenerate Summary' : 'Generate Summary'}</Button><span className="self-center text-xs text-muted">{entries.length} finalized phrases in this session</span></div>
-    {truncated > 0 && <p role="status" className="text-xs text-[var(--color-warning)]">{truncated} earlier phrases left browser memory. Any report will mark coverage incomplete.</p>}
+    {truncated > 0 && <p role="status" className="text-xs text-[var(--color-warning)]">{truncated} phrases are not in this snapshot. Any report will mark coverage incomplete.</p>}
     {!report && !busy && <p className="rounded-md bg-raised p-3 text-sm text-muted">No report generated. Captions remain available without sending a summary request.</p>}
     {report && <div className="space-y-4 border-t border-line pt-4" lang={report.summary_language}>
       <div><h3 className="break-words text-lg font-semibold">{report.meeting_title}</h3><p className="mt-1 text-xs text-muted">Generated {new Date(report.generated_at).toLocaleString()} · {report.coverage.covered_phrases}/{report.coverage.total_phrases} phrases covered{report.coverage.complete ? '' : ` · Incomplete: ${report.coverage.omitted_phrases} omitted`}</p></div>

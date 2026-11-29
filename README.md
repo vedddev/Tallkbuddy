@@ -16,6 +16,8 @@ In development, the API can start and `/api/health` works without PostgreSQL. `/
 
 For deployment, migration, backup, monitoring, smoke testing, and release gates, use the [Phase 13 production readiness guide](docs/PRODUCTION_READINESS.md). The GitHub Actions workflow runs tests and build checks; it does not deploy. A passing automated suite does not verify real microphone or meeting audio.
 
+Phase 28 adds [security findings](docs/SECURITY.md), [production configuration](docs/PRODUCTION_CONFIGURATION.md), [Compose deployment preparation](docs/DEPLOYMENT_GUIDE.md), [backup/restore procedure](docs/DATABASE_BACKUP_RESTORE.md), and an [evidence-based release checklist](docs/RELEASE_CHECKLIST.md). Docker and live-device deployment remain unverified; do not treat these files as a production launch record.
+
 The [Phase 14 staging validation record](docs/PHASE14_VALIDATION.md) contains the same-origin staging checklist, opt-in HTTP/WSS smoke command, real-browser/audio test procedure, latency evidence protocol, and evidence-based release decision. No staging deployment or real-device test has been performed here.
 
 The [Phase 14.1 local verification report](docs/PHASE14_1_LOCAL_VERIFICATION.md) records development PostgreSQL, authentication, Vite proxy, WebSocket, and live Groq **text** checks separately from unverified physical-browser audio. Its opt-in local smoke script creates and removes its own test account.
@@ -72,6 +74,8 @@ The backend reads `backend/.env` and process environment variables. Copy `backen
 | `AI_MAX_TEXT_CHARS` | Maximum translation input length | `5000` |
 | `AI_MAX_CONCURRENT_PROVIDER_CALLS` | Maximum simultaneous Groq calls per process across REST and WebSockets | `8` |
 | `AI_PROVIDER_QUEUE_TIMEOUT_SECONDS` | Maximum wait for a provider slot | `5` |
+| `AI_USER_RATE_LIMIT` / `AI_RATE_WINDOW_SECONDS` | Per-user, per-process AI request quota | `120` / `60` |
+| `HTTP_MAX_BODY_BYTES` | Early declared request-body cap; proxy enforces streaming limit | `11534336` |
 | `WS_MAX_AUDIO_BYTES` | Maximum binary WAV chunk | `1048576` (1 MiB) |
 | `WS_MAX_CONTROL_BYTES` | Maximum JSON control message | `2048` |
 | `WS_MAX_CONNECTIONS_PER_USER` | Connections per user per process | `2` |

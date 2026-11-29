@@ -328,6 +328,25 @@ def test_authenticated_connection_and_start(ws_harness: AuthHarness) -> None:
         assert closed.value.code == 1000
 
 
+def test_final_audio_respects_per_user_ai_quota(ws_harness: AuthHarness) -> None:
+    from app.core.rate_limit import SlidingWindowRateLimiter
+
+    ws_harness.client.app.state.ai_user_limiter = SlidingWindowRateLimiter(1, 60)
+    with ws_harness.client.websocket_connect("/ws/translate", headers=ORIGIN) as socket:
+        socket.send_json(START)
+        assert socket.receive_json()["type"] == "ready"
+        socket.send_bytes(wav_chunk())
+        assert socket.receive_json()["type"] == "processing"
+        assert socket.receive_json()["type"] == "result"
+        socket.send_bytes(wav_chunk())
+        limited = socket.receive_json()
+        assert limited["type"] == "error"
+        assert limited["code"] == "rate_limited"
+        assert limited["recoverable"] is True
+        socket.send_json({"type": "stop"})
+    assert ws_harness.ws_service.transcribe.await_count == 1
+
+
 @pytest.mark.parametrize("target_language", list(LANGUAGE_NAMES))
 def test_websocket_accepts_each_target_language(ws_harness: AuthHarness, target_language: str) -> None:
     with ws_harness.client.websocket_connect("/ws/translate", headers=ORIGIN) as socket:

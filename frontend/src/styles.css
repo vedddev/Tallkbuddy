@@ -71,7 +71,8 @@
 }
 
 @layer components {
-  .panel { @apply border; border-radius: var(--radius-card); border-color: var(--color-border); background: var(--color-surface); }
+  .panel { @apply border; border-radius: var(--radius-card); border-color: var(--color-border); background: var(--color-surface); transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease; }
+  .panel:hover { border-color: color-mix(in srgb, var(--color-border) 72%, var(--color-accent)); }
   .field { @apply border px-3 py-2.5 text-sm outline-none transition-colors duration-150; min-height: var(--control-height); border-radius: var(--radius-control); border-color: var(--color-border); background: var(--color-surface); color: var(--color-text); }
   .field::placeholder { color: var(--color-muted); }
   .field:hover:not(:disabled) { border-color: var(--color-muted); }
@@ -90,10 +91,16 @@
   .group:hover > .ui-tooltip, .group:focus-within > .ui-tooltip { opacity: 1; }
   .page-enter { animation: page-enter .18s ease-out both; }
   .dialog-enter[open] { animation: dialog-enter .18s ease-out both; }
+  .command-palette[open] { animation: dialog-enter .18s ease-out both; }
+  .command-option { color: var(--color-text); transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease; }
+  .command-option:hover, .command-option[aria-selected="true"] { background: var(--color-surface-raised); color: var(--color-accent); }
+  details > summary { transition: color var(--motion-fast) ease; }
+  details > summary:hover { color: var(--color-accent); }
 }
 
 @keyframes page-enter { from { opacity: .7; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes dialog-enter { from { opacity: .7; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes wave { 0%, 100% { transform: scaleY(.55); opacity: .55; } 50% { transform: scaleY(1); opacity: 1; } }
 .animate-wave { animation: wave 1s ease-in-out infinite; }
+.demo-wave { animation: wave 1.25s ease-in-out infinite; transform-origin: bottom; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
