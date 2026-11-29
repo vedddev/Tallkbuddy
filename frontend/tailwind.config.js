@@ -10,7 +10,7 @@ export default {
         surface: 'var(--color-surface)',
         raised: 'var(--color-surface-raised)',
         line: 'var(--color-border)',
-        accent: 'var(--color-primary)',
+        accent: 'var(--color-accent)',
         foreground: 'var(--color-text)',
         muted: 'var(--color-muted)',
         ink: '#161f22',

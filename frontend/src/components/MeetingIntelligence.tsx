@@ -91,7 +91,7 @@ export function MeetingIntelligence({ session, entries, truncated = 0, onDiagnos
     }
   }
 
-  return <Card className="min-w-0 space-y-4 p-4 sm:p-5" aria-label="Meeting intelligence">
+  return <Card id="intelligence" className="min-w-0 space-y-4 p-4 sm:p-5" aria-label="Meeting intelligence">
     <div><h2 className="text-base font-semibold">Meeting Intelligence</h2><p className="mt-1 text-xs leading-5 text-muted">AI-generated and potentially inaccurate. Generate only when you choose; finalized transcript text is sent to the configured Groq LLM. Reports and questions stay in this page and are not saved to history.</p></div>
     <div className="grid gap-3 sm:grid-cols-2"><LanguageSelect id="summary-language" label="Summary language" value={language} onChange={(value) => setLanguage(value as Language)} /><label className="block text-xs font-semibold uppercase tracking-[.12em] text-muted">Transcript content<select aria-label="Transcript content for summary" value={selection} onChange={(event) => setSelection(event.target.value as TranscriptSelection)} className="field mt-2 w-full font-medium"><option value="original">Original</option><option value="translated">Translated</option><option value="bilingual">Bilingual</option></select></label></div>
     <div className="flex flex-wrap gap-2"><Button type="button" variant="primary" disabled={!entries.length || Boolean(busy)} onClick={() => void run('summary')}>{busy === 'summary' ? 'Generating summary…' : report ? 'Regenerate Summary' : 'Generate Summary'}</Button><span className="self-center text-xs text-muted">{entries.length} finalized phrases in this session</span></div>

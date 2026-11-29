@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, Captions, Headphones, Mic2, Pause, Play, Radio, Square, Volume2, VolumeX } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { LanguageSelect } from './LanguageSelect'
 import { LatencyDiagnostics } from './LatencyDiagnostics'
 import { TranscriptExportControls } from './TranscriptExportControls'
@@ -83,6 +83,7 @@ function PhrasePanel({ title, icon, results, field, empty, pending, language, in
 }
 
 export function MeetingInterpreter({ preferences, microphoneActive, onActiveChange, mode = 'meeting' }: Props) {
+  const location = useLocation()
   const [source, setSource] = useState<SourceLanguage>('auto')
   const [target, setTarget] = useState<Language>('hi')
   const [saveHistory, setSaveHistory] = useState(false)
@@ -622,7 +623,7 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
       firstInterimMs={firstInterimMs}
       sessionDurationMs={sessionStartClock === null ? null : Math.max(0, (sessionEndClock ?? performance.now()) - sessionStartClock)}
       connectionDurationMs={connectionStartClock === null ? lastConnectionDurationMs : Math.max(0, performance.now() - connectionStartClock)}
-      recentErrors={recentErrors} onReset={resetDiagnostics}
+      recentErrors={recentErrors} expanded={location.hash === '#diagnostics'} onReset={resetDiagnostics}
     />
     {notice && <p role="status" className="rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-surface)] px-4 py-3 text-sm text-[var(--color-warning)]">{notice}</p>}
     {error && <ErrorMessage message={error} />}

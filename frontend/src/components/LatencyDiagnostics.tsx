@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, RotateCcw } from 'lucide-react'
 import { advancedLatencyStats, latencySummary, timingCsv, type PhraseTimingRecord } from '../lib/latency'
 import { diagnosticReport, diagnosticReportText, type DiagnosticCounters } from '../lib/diagnosticReport'
@@ -17,7 +17,7 @@ export function LatencyDiagnostics({
   microphoneMuted = false, feedbackSuppression = false, speechProvider = 'captions',
   meetingSummaryRequests = 0, meetingQuestionRequests = 0, lastSummaryMs = null,
   lastQuestionMs = null, firstInterimMs = null, sessionDurationMs = null,
-  connectionDurationMs = null, recentErrors = [], audioBlocks = 0, pendingAudioBlocks = 0,
+  connectionDurationMs = null, recentErrors = [], expanded = false, audioBlocks = 0, pendingAudioBlocks = 0,
   speechStarted = 0, speechEnded = 0, sourceDisconnects = 0,
 }: {
   records: PhraseTimingRecord[]
@@ -51,13 +51,16 @@ export function LatencyDiagnostics({
   sessionDurationMs?: number | null
   connectionDurationMs?: number | null
   recentErrors?: DiagnosticCounters['recentErrors']
+  expanded?: boolean
   audioBlocks?: number
   pendingAudioBlocks?: number
   speechStarted?: number
   speechEnded?: number
   sourceDisconnects?: number
 }) {
+  const detailsRef = useRef<HTMLDetailsElement>(null)
   const [preview, setPreview] = useState(false)
+  useEffect(() => { if (expanded && detailsRef.current) detailsRef.current.open = true }, [expanded])
   const downloadTimings = () => {
     if (!records.length) return
     const url = URL.createObjectURL(new Blob([timingCsv(records)], { type: 'text/csv;charset=utf-8' }))
@@ -105,7 +108,7 @@ export function LatencyDiagnostics({
     ['Playback queue wait', latest?.queueWaitMs ?? null, 'Browser'],
     ['Playback start delay', latest?.playbackStartDelayMs ?? null, 'Browser'],
   ] as const
-  return <details className="panel min-w-0 overflow-hidden">
+  return <details ref={detailsRef} id="diagnostics" className="panel min-w-0 overflow-hidden">
     <summary className="cursor-pointer px-4 py-3 text-sm font-medium marker:text-muted sm:px-5">
       Diagnostics <span className="ml-2 text-xs font-normal text-muted">Last speech end to playback: {displayMs(summary.lastMs)}</span>
     </summary>

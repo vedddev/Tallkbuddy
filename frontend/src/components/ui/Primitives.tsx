@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { AlertCircle, Inbox, LoaderCircle, X } from 'lucide-react'
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost'; busy?: boolean }
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost'; size?: 'sm' | 'md' | 'lg'; busy?: boolean }
 
-export function Button({ variant = 'secondary', busy = false, children, disabled, className = '', ...props }: ButtonProps) {
+export function Button({ variant = 'secondary', size = 'md', busy = false, children, disabled, className = '', ...props }: ButtonProps) {
   const style = variant === 'primary' ? 'btn-primary' : variant === 'ghost' ? 'icon-btn' : 'btn-secondary'
-  return <button {...props} disabled={disabled || busy} aria-busy={busy || undefined} className={`${style} ${className}`}>
+  const sizing = size === 'sm' ? 'min-h-8 px-3 py-1.5 text-xs' : size === 'lg' ? 'min-h-11 px-5 py-3' : ''
+  return <button {...props} disabled={disabled || busy} aria-busy={busy || undefined} className={`${style} ${sizing} ${className}`}>
     {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{children}
   </button>
 }

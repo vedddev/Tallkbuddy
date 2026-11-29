@@ -36,6 +36,9 @@ it('switches theme locally and displays the authenticated account', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Light' }))
   expect(localStorage.getItem('talkbuddy-theme')).toBe('light')
   expect(screen.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'System' }))
+  expect(localStorage.getItem('talkbuddy-theme')).toBe('system')
+  expect(screen.getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('shows settings load and save errors', async () => {

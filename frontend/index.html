@@ -3,7 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0e0e11" />
+    <meta name="theme-color" content="#0F0F15" />
+    <script>
+      try {
+        const saved = localStorage.getItem('talkbuddy-theme');
+        const dark = saved === 'dark' || (saved === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) || (saved !== 'light' && saved !== 'system');
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch { document.documentElement.classList.add('dark'); }
+    </script>
     <meta name="description" content="TalkBuddy makes conversations across languages feel natural." />
     <title>TalkBuddy — speak beyond borders</title>
   </head>

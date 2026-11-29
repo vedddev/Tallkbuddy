@@ -26,6 +26,6 @@ it('redirects a signed-out visitor and opens the workspace after login', async (
   expect(fetchMock).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/api/auth/login' }), expect.objectContaining({ credentials: 'include' }))
   document.cookie = 'talkbuddy_csrf=test-token'
   fireEvent.click(screen.getByRole('button', { name: 'User profile' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[1])
   await waitFor(() => expect(screen.getByRole('heading', { name: /A conversation without borders/i })).toBeInTheDocument())
 })
