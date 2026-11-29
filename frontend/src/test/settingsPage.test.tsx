@@ -36,6 +36,9 @@ it('switches theme locally and displays the authenticated account', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Light' }))
   expect(localStorage.getItem('talkbuddy-theme')).toBe('light')
   expect(screen.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'System' }))
+  expect(localStorage.getItem('talkbuddy-theme')).toBe('system')
+  expect(screen.getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('shows settings load and save errors', async () => {
@@ -60,4 +63,16 @@ it('retries a failed preferences load and signs out through the account action',
   expect(load).toHaveBeenCalledTimes(2)
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
   await waitFor(() => expect(logout).toHaveBeenCalledOnce())
+})
+
+it('opens glossary management from Settings', async () => {
+  vi.spyOn(api, 'me').mockResolvedValue(user)
+  vi.spyOn(api, 'preferences').mockResolvedValue(preferences)
+  const load = vi.spyOn(api, 'glossary').mockResolvedValue({ total: 0, offset: 0, limit: 50, items: [] })
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage glossary' }))
+  expect(await screen.findByText('No glossary terms yet')).toBeInTheDocument()
+  expect(load).toHaveBeenCalledWith(0, 50)
+  fireEvent.click(screen.getByRole('button', { name: 'Hide glossary' }))
+  expect(screen.queryByLabelText('Source term')).not.toBeInTheDocument()
 })

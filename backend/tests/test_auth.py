@@ -56,7 +56,8 @@ def auth_harness() -> Iterator[AuthHarness]:
 
     maker = async_sessionmaker(engine, expire_on_commit=False)
     application = create_app(
-        Settings(app_env="test", auth_login_rate_limit=20, auth_register_rate_limit=20)
+        Settings(_env_file=None, app_env="test", database_url=None,
+                 auth_login_rate_limit=20, auth_register_rate_limit=20)
     )
 
     async def isolated_session():
@@ -175,6 +176,18 @@ def test_me_returns_current_user_with_valid_session(auth_harness: AuthHarness) -
     assert "password_hash" not in response.json()
 
 
+def test_diagnostics_reject_invalid_cookie_and_accept_valid_session(auth_harness: AuthHarness) -> None:
+    auth_harness.client.cookies.set(SESSION_COOKIE_NAME, "invalid-token")
+    assert auth_harness.client.get("/api/diagnostics/session").status_code == 401
+    auth_harness.client.cookies.delete(SESSION_COOKIE_NAME)
+    auth_harness.register()
+    auth_harness.login()
+    session = auth_harness.client.get("/api/diagnostics/session")
+    assert session.status_code == 200
+    assert session.json()["scope"] == "session"
+    assert auth_harness.client.get("/api/diagnostics/system").status_code == 404
+
+
 def test_logout_revokes_session_and_clears_cookies(auth_harness: AuthHarness) -> None:
     auth_harness.register()
     auth_harness.login()
@@ -209,6 +222,7 @@ def test_expired_session_is_rejected(auth_harness: AuthHarness) -> None:
 
     asyncio.run(expire_session())
     assert auth_harness.client.get("/api/auth/me").status_code == 401
+    assert auth_harness.client.get("/api/diagnostics/session").status_code == 401
 
 
 def test_development_cookie_attributes(auth_harness: AuthHarness) -> None:

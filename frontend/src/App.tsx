@@ -1,22 +1,53 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useMemo } from 'react'
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useLocation } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
+import { WorkspaceErrorBoundary } from './components/WorkspaceErrorBoundary'
 import { LoadingState } from './components/ui/Primitives'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
+import { NavigationSafetyProvider } from './contexts/NavigationSafetyContext'
 import { ThemeProvider } from './contexts/ThemeContext'
+import { FeatureMemoryProvider } from './contexts/FeatureMemoryContext'
+import { OnboardingProvider } from './contexts/OnboardingContext'
 import { AuthPage } from './pages/AuthPage'
-import { HistoryPage, SessionDetailPage } from './pages/HistoryPage'
 import { LandingPage } from './pages/LandingPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { WorkspacePage } from './pages/WorkspacePage'
-import { MeetingPage } from './pages/MeetingPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { TranslatePage } from './pages/TranslatePage'
 
-function PrivatePage({ children }: { children: React.ReactNode }) {
+function PageMetadata() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const landing = pathname === '/'
+    document.title = landing ? 'TalkBuddy — Speak your language. Connect with the world.' : `${pathname === '/dashboard' ? 'Dashboard' : pathname === '/login' ? 'Sign In' : pathname === '/register' ? 'Create Account' : 'Workspace'} | TalkBuddy`
+    const values = [
+      ['meta[name="description"]', landing ? 'Translate conversations in real time, understand multilingual meetings, and communicate naturally with AI-powered interpretation.' : 'Your private TalkBuddy translation workspace.'],
+      ['meta[name="robots"]', landing ? 'index,follow' : 'noindex,nofollow'],
+      ['meta[property="og:title"]', landing ? 'TalkBuddy — Speak your language. Connect with the world.' : 'TalkBuddy workspace'],
+      ['meta[property="og:description"]', landing ? 'Translate conversations, follow multilingual meetings, and hear local interpretation where a compatible voice is available.' : 'Your private TalkBuddy translation workspace.'],
+    ] as const
+    values.forEach(([selector, content]) => document.querySelector<HTMLMetaElement>(selector)?.setAttribute('content', content))
+  }, [pathname])
+  return null
+}
+
+function RootLayout() { return <><PageMetadata /><Outlet /></> }
+
+const MeetingPage = lazy(() => import('./pages/MeetingPage').then((module) => ({ default: module.MeetingPage })))
+const WorkspacePage = lazy(() => import('./pages/WorkspacePage').then((module) => ({ default: module.WorkspacePage })))
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((module) => ({ default: module.HistoryPage })))
+const SessionDetailPage = lazy(() => import('./pages/HistoryPage').then((module) => ({ default: module.SessionDetailPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })))
+const MeetingIntelligencePage = lazy(() => import('./pages/MeetingIntelligencePage').then((module) => ({ default: module.MeetingIntelligencePage })))
+const GlossaryPage = lazy(() => import('./pages/GlossaryPage').then((module) => ({ default: module.GlossaryPage })))
+const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage').then((module) => ({ default: module.DiagnosticsPage })))
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })))
+const HelpPage = lazy(() => import('./pages/HelpPage').then((module) => ({ default: module.HelpPage })))
+
+function PrivateLayout() {
   const { user, loading } = useAuth()
+  const location = useLocation()
   if (loading) return <div className="grid min-h-screen place-items-center bg-canvas text-foreground"><LoadingState label="Checking your session..." /></div>
-  if (!user) return <Navigate to="/login" replace />
-  return <AppShell>{children}</AppShell>
+  if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
+  return <NavigationSafetyProvider><OnboardingProvider><WorkspaceErrorBoundary route={location.pathname}><AppShell><Suspense fallback={<LoadingState label="Loading workspace..." />}><Outlet /></Suspense></AppShell></WorkspaceErrorBoundary></OnboardingProvider></NavigationSafetyProvider>
 }
 
 function WorkspaceRoute() {
@@ -26,19 +57,34 @@ function WorkspaceRoute() {
   return <WorkspacePage />
 }
 
-export function App() {
-  return <ThemeProvider><BrowserRouter><AuthProvider><Routes>
+function createRouter() {
+  return createBrowserRouter(createRoutesFromElements(<>
+    <Route element={<RootLayout />}>
     <Route path="/" element={<LandingPage />} />
     <Route path="/login" element={<AuthPage mode="login" />} />
     <Route path="/register" element={<AuthPage mode="register" />} />
-    <Route path="/overview" element={<PrivatePage><OverviewPage /></PrivatePage>} />
-    <Route path="/translate" element={<PrivatePage><TranslatePage /></PrivatePage>} />
-    <Route path="/workspace" element={<PrivatePage><WorkspaceRoute /></PrivatePage>} />
-    <Route path="/meeting" element={<PrivatePage><MeetingPage /></PrivatePage>} />
-    <Route path="/microphone" element={<PrivatePage><MeetingPage mode="microphone" /></PrivatePage>} />
-    <Route path="/history" element={<PrivatePage><HistoryPage /></PrivatePage>} />
-    <Route path="/history/:sessionId" element={<PrivatePage><SessionDetailPage /></PrivatePage>} />
-    <Route path="/settings" element={<PrivatePage><SettingsPage /></PrivatePage>} />
+    <Route element={<PrivateLayout />}>
+      <Route path="/dashboard" element={<OverviewPage />} />
+      <Route path="/overview" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/translate" element={<TranslatePage />} />
+      <Route path="/workspace" element={<WorkspaceRoute />} />
+      <Route path="/meeting" element={<MeetingPage />} />
+      <Route path="/microphone" element={<MeetingPage mode="microphone" />} />
+      <Route path="/history" element={<HistoryPage />} />
+      <Route path="/history/:sessionId" element={<SessionDetailPage />} />
+      <Route path="/meeting-intelligence" element={<MeetingIntelligencePage />} />
+      <Route path="/glossary" element={<GlossaryPage />} />
+      <Route path="/diagnostics" element={<DiagnosticsPage />} />
+      <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/help" element={<HelpPage />} />
+      <Route path="/settings" element={<SettingsPage />} />
+    </Route>
     <Route path="*" element={<Navigate to="/" replace />} />
-  </Routes></AuthProvider></BrowserRouter></ThemeProvider>
+    </Route>
+  </>))
+}
+
+export function App() {
+  const router = useMemo(createRouter, [])
+  return <ThemeProvider><AuthProvider><FeatureMemoryProvider><RouterProvider router={router} /></FeatureMemoryProvider></AuthProvider></ThemeProvider>
 }

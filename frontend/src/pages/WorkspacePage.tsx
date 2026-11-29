@@ -7,6 +7,7 @@ import { startAudioCapture, type AudioCapture } from '../lib/audio'
 import { api } from '../lib/api'
 import { speak } from '../lib/speech'
 import { TranslationSocket } from '../lib/socket'
+import { useNavigationSafety } from '../contexts/NavigationSafetyContext'
 import { languages, type Language, type Preferences, type SocketMessage, type SourceLanguage } from '../lib/types'
 
 type Result = Extract<SocketMessage, { type: 'result' }>
@@ -17,6 +18,7 @@ function statusLabel(status: Status) {
 }
 
 export function WorkspacePage() {
+  const registerActive = useNavigationSafety()
   const [preferences, setPreferences] = useState<Preferences | null>(null)
   const [source, setSource] = useState<SourceLanguage>('auto')
   const [target, setTarget] = useState<Language>('fr')
@@ -135,6 +137,7 @@ export function WorkspacePage() {
   }
 
   const active = status === 'listening' || status === 'processing' || status === 'connecting' || status === 'stopping'
+  useEffect(() => { registerActive(active); return () => registerActive(false) }, [active, registerActive])
   const latest = results[0]
   const targetName = languages.find((item) => item.code === target)?.name || target
 

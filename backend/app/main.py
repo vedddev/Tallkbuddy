@@ -3,12 +3,14 @@
 import asyncio
 import logging
 from time import perf_counter
+from urllib.parse import urlsplit
 from uuid import uuid4
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
@@ -17,6 +19,9 @@ from app.ai.service import AIProviderTimeout, AIServiceError
 from app.api.ai import router as ai_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.diagnostics import router as diagnostics_router
+from app.api.glossary import router as glossary_router
+from app.api.meetings import router as meetings_router
 from app.api.history import router as history_router
 from app.api.preferences import router as preferences_router
 from app.api.translation_sessions import router as translation_sessions_router
@@ -26,6 +31,7 @@ from app.core.observability import OperationalMetrics, request_id_context
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.session import DatabaseConfigurationError, get_engine
 from app.history.service import HistoryError
+from app.glossary.service import GlossaryError
 from app.ws.limits import ConnectionRegistry
 from app.ws.translate import router as websocket_router
 
@@ -50,13 +56,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(title=settings.app_name, lifespan=lifespan)
     application.state.settings = settings
-    application.state.metrics = OperationalMetrics()
+    application.state.metrics = OperationalMetrics(
+        settings.diagnostics_max_samples, settings.diagnostics_sample_window_seconds,
+        settings.diagnostics_enabled,
+    )
     application.state.auth_limiters = {
         "login": SlidingWindowRateLimiter(settings.auth_login_rate_limit, settings.auth_rate_window_seconds),
         "register": SlidingWindowRateLimiter(settings.auth_register_rate_limit, settings.auth_rate_window_seconds),
     }
+    application.state.ai_user_limiter = SlidingWindowRateLimiter(settings.ai_user_rate_limit, settings.ai_rate_window_seconds)
+    application.state.ai_interim_limiter = SlidingWindowRateLimiter(max(1, settings.ai_user_rate_limit // 2), settings.ai_rate_window_seconds)
     application.state.websocket_connections = ConnectionRegistry(settings.ws_max_connections_per_user)
     application.state.ai_provider_slots = asyncio.Semaphore(settings.ai_max_concurrent_provider_calls)
+    application.state.meeting_limiter = SlidingWindowRateLimiter(settings.meeting_rate_limit, settings.meeting_rate_window_seconds)
+    application.state.meeting_lock = asyncio.Lock()
+    application.state.meeting_active = set()
+    application.state.meeting_slots = asyncio.Semaphore(settings.meeting_max_concurrent_requests)
 
     @application.middleware("http")
     async def observe_http(request: Request, call_next):
@@ -65,6 +80,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         started = perf_counter()
         status_code = 500
         try:
+            raw_length = request.headers.get("content-length")
+            if raw_length is not None:
+                try:
+                    length = int(raw_length)
+                except ValueError:
+                    status_code = 400
+                    return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"}, headers={"X-Request-ID": request_id})
+                if length < 0 or length > settings.http_max_body_bytes:
+                    status_code = 413
+                    return JSONResponse(status_code=413, content={"detail": "Request body too large"}, headers={"X-Request-ID": request_id})
             response = await call_next(request)
             status_code = response.status_code
             response.headers["X-Request-ID"] = request_id
@@ -75,6 +100,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             metrics.increment("http_requests")
             if status_code >= 400:
                 metrics.increment("http_errors")
+            else:
+                metrics.increment("http_successes")
             metrics.observe("http", duration_ms)
             route = request.scope.get("route")
             endpoint = getattr(route, "path", "unmatched")
@@ -100,6 +127,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def history_error_handler(_request: Request, exc: HistoryError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.public_detail})
 
+    @application.exception_handler(GlossaryError)
+    async def glossary_error_handler(_request: Request, exc: GlossaryError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.public_detail})
+
     @application.exception_handler(SQLAlchemyError)
     async def database_operation_error_handler(_request: Request, exc: SQLAlchemyError) -> JSONResponse:
         logging.getLogger(__name__).warning("Database operation failed (%s)", type(exc).__name__)
@@ -111,10 +142,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    if settings.app_env == "production":
+        # Validate the Host header independently of Origin/CSRF. The public URL
+        # is already checked by validate_deployment() above.
+        application.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=[urlsplit(settings.public_origin).hostname],
+            www_redirect=False,
+        )
     application.include_router(health_router, prefix="/api")
+    application.include_router(diagnostics_router, prefix="/api")
     application.include_router(auth_router, prefix="/api")
     application.include_router(ai_router, prefix="/api")
     application.include_router(preferences_router, prefix="/api")
+    application.include_router(glossary_router, prefix="/api")
+    application.include_router(meetings_router, prefix="/api")
     application.include_router(translation_sessions_router, prefix="/api")
     application.include_router(history_router, prefix="/api")
     application.include_router(websocket_router)

@@ -100,7 +100,7 @@ describe('browser microphone capture', () => {
 
   it('uses the same phrase encoder, pauses cleanly, and releases a disconnected microphone', async () => {
     const stop = vi.fn()
-    const track = { stop, onended: null as (() => void) | null, getSettings: () => ({}) }
+    const track = { stop, enabled: true, onended: null as (() => void) | null, getSettings: () => ({}) }
     const getUserMedia = vi.fn().mockResolvedValue({ getAudioTracks: () => [track], getVideoTracks: () => [], getTracks: () => [track] })
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } })
     const close = vi.fn().mockResolvedValue(undefined)
@@ -130,16 +130,46 @@ describe('browser microphone capture', () => {
       for (let index = 0; index < count; index++) FakeNode.latest.port.onmessage?.({ data: new Float32Array(100).fill(value) } as MessageEvent<Float32Array>)
     }
     capture.resume()
-    feed(0.2, 9); feed(0, 7)
+    feed(0.2, 4)
+    capture.setInputMuted?.(false) // Playback ending without suppression must not discard active speech.
+    feed(0.2, 5); feed(0, 7)
     expect(chunks).toHaveLength(1)
     expect(new DataView(chunks[0]).getUint32(24, true)).toBe(16_000)
-    capture.pause()
+    expect(getUserMedia).toHaveBeenCalledWith({ audio: expect.objectContaining({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }), video: false })
+    capture.setInputMuted?.(true)
+    expect(track.enabled).toBe(false)
     feed(0.2, 9); feed(0, 7)
     expect(chunks).toHaveLength(1)
+    capture.setInputMuted?.(false)
+    expect(track.enabled).toBe(true)
+    feed(0.2, 9); feed(0, 7)
+    expect(chunks).toHaveLength(2)
+    capture.pause()
+    feed(0.2, 9); feed(0, 7)
+    expect(chunks).toHaveLength(2)
+    capture.setInputMuted?.(true)
     track.onended?.()
     await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
     expect(ended).toHaveBeenCalledOnce()
     expect(stop).toHaveBeenCalledOnce()
+    capture.setInputMuted?.(false)
+    expect(track.enabled).toBe(false)
+  })
+
+  it('reports a removed selected device and a stream without audio without switching inputs', async () => {
+    const getUserMedia = vi.fn().mockRejectedValueOnce(new DOMException('missing', 'NotFoundError'))
+      .mockResolvedValueOnce({ getAudioTracks: () => [], getTracks: () => [{ stop: vi.fn(), onended: null }] })
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } })
+    await expect(startMicrophoneCapture(vi.fn(), vi.fn(), vi.fn(), 'missing-device')).rejects.toThrow('selected microphone is unavailable')
+    await expect(startMicrophoneCapture(vi.fn(), vi.fn(), vi.fn())).rejects.toThrow('no audio track')
+    expect(getUserMedia.mock.calls[0][0].audio.deviceId).toEqual({ exact: 'missing-device' })
+  })
+
+  it('reports when no default microphone is available', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+      getUserMedia: vi.fn().mockRejectedValue(new DOMException('missing', 'NotFoundError')),
+    } })
+    await expect(startMicrophoneCapture(vi.fn(), vi.fn(), vi.fn())).rejects.toThrow('No microphone is available')
   })
 })
 

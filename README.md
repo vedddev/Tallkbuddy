@@ -2,6 +2,8 @@
 
 TalkBuddy is a browser-first speech translation application with a FastAPI backend and a React frontend. The backend provides async PostgreSQL, cookie authentication, Groq transcription and translation, WebSocket phrase translation, optional Azure speech generation, and opt-in text history. The frontend offers a microphone translator and a user-authorized meeting-tab listener with local captions and speech playback.
 
+The interpreter also offers [explicit AI meeting summaries and transcript Q&A](docs/PHASE_22_AI_MEETING_SUMMARIES.md) from finalized captions. These requests send selected transcript text to Groq only after a user clicks Generate or Ask; reports stay in browser memory and are not saved to History.
+
 **The browser product requires no desktop bridge, VB-CABLE, Python desktop process, or Windows audio device.** The separate [Windows desktop bridge](desktop_bridge/README.md) is an optional experimental integration. It does not affect browser translation. TalkBuddy does not inject translated audio into Google Meet, Zoom, or other calling applications. The [ten-language registry](shared/languages.json) drives backend validation and frontend selectors; browser speech requires a matching installed voice, while Azure speech is optional and requires backend credentials.
 
 ## Requirements
@@ -13,6 +15,8 @@ TalkBuddy is a browser-first speech translation application with a FastAPI backe
 In development, the API can start and `/api/health` works without PostgreSQL. `/api/health/db` and `/api/health/ready` return HTTP 503 until the database is configured and reachable. Production startup requires valid PostgreSQL and Groq configuration plus an explicit HTTPS public origin.
 
 For deployment, migration, backup, monitoring, smoke testing, and release gates, use the [Phase 13 production readiness guide](docs/PRODUCTION_READINESS.md). The GitHub Actions workflow runs tests and build checks; it does not deploy. A passing automated suite does not verify real microphone or meeting audio.
+
+Phase 28 adds [security findings](docs/SECURITY.md), [production configuration](docs/PRODUCTION_CONFIGURATION.md), [Compose deployment preparation](docs/DEPLOYMENT_GUIDE.md), [backup/restore procedure](docs/DATABASE_BACKUP_RESTORE.md), and an [evidence-based release checklist](docs/RELEASE_CHECKLIST.md). Docker and live-device deployment remain unverified; do not treat these files as a production launch record.
 
 The [Phase 14 staging validation record](docs/PHASE14_VALIDATION.md) contains the same-origin staging checklist, opt-in HTTP/WSS smoke command, real-browser/audio test procedure, latency evidence protocol, and evidence-based release decision. No staging deployment or real-device test has been performed here.
 
@@ -70,6 +74,8 @@ The backend reads `backend/.env` and process environment variables. Copy `backen
 | `AI_MAX_TEXT_CHARS` | Maximum translation input length | `5000` |
 | `AI_MAX_CONCURRENT_PROVIDER_CALLS` | Maximum simultaneous Groq calls per process across REST and WebSockets | `8` |
 | `AI_PROVIDER_QUEUE_TIMEOUT_SECONDS` | Maximum wait for a provider slot | `5` |
+| `AI_USER_RATE_LIMIT` / `AI_RATE_WINDOW_SECONDS` | Per-user, per-process AI request quota | `120` / `60` |
+| `HTTP_MAX_BODY_BYTES` | Early declared request-body cap; proxy enforces streaming limit | `11534336` |
 | `WS_MAX_AUDIO_BYTES` | Maximum binary WAV chunk | `1048576` (1 MiB) |
 | `WS_MAX_CONTROL_BYTES` | Maximum JSON control message | `2048` |
 | `WS_MAX_CONNECTIONS_PER_USER` | Connections per user per process | `2` |

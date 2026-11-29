@@ -5,19 +5,21 @@ import { Logo } from '../components/Logo'
 import { Button, ErrorMessage, Input } from '../components/ui/Primitives'
 import { useAuth } from '../contexts/AuthContext'
 import { useTheme } from '../contexts/ThemeContext'
+import { safeReturnPath } from '../lib/safeReturn'
 
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { user, login, register } = useAuth()
   const { theme, toggle } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
+  const returnTo = safeReturnPath(location.state?.from)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  if (user) return <Navigate to="/overview" replace />
+  if (user) return <Navigate to={returnTo} replace />
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -26,10 +28,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     try {
       if (mode === 'register') {
         await register(name.trim(), email.trim(), password)
-        navigate('/login', { state: { registered: true } })
+        navigate('/login', { state: { registered: true, from: returnTo } })
       } else {
         await login(email.trim(), password)
-        navigate('/overview')
+        navigate(returnTo)
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not continue. Please try again.')
@@ -61,7 +63,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <div className="grid gap-1.5"><label htmlFor="auth-password" className="text-sm font-medium">Password</label><div className="relative"><input id="auth-password" className="field w-full pr-12" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 12 : undefined} maxLength={128} required disabled={busy} aria-describedby={mode === 'register' ? 'password-hint' : undefined} placeholder={mode === 'register' ? 'At least 12 characters' : 'Enter your password'} /><button type="button" className="icon-btn absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} disabled={busy}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>{mode === 'register' && <p id="password-hint" className="text-xs text-muted">Use at least 12 characters.</p>}</div>
           <Button type="submit" variant="primary" busy={busy} className="w-full">{busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account'}{!busy && <ArrowRight size={16} aria-hidden="true" />}</Button>
         </form>
-        <p className="mt-6 text-center text-sm text-muted">{mode === 'login' ? 'New to TalkBuddy?' : 'Already have an account?'} <Link className="font-semibold text-accent underline-offset-4 hover:underline" to={mode === 'login' ? '/register' : '/login'}>{mode === 'login' ? 'Create an account' : 'Sign in'}</Link></p>
+        <p className="mt-6 text-center text-sm text-muted">{mode === 'login' ? 'New to TalkBuddy?' : 'Already have an account?'} <Link className="font-semibold text-accent underline-offset-4 hover:underline" to={mode === 'login' ? '/register' : '/login'} state={{ from: returnTo }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</Link></p>
       </section>
     </main>
     <footer className="mx-auto max-w-6xl px-4 pb-6 text-xs text-muted sm:px-8">TalkBuddy · Your history stays off until you opt in.</footer>

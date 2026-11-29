@@ -27,6 +27,7 @@ export interface PhraseTimingRecord {
   captureDurationMs: number | null
   encodingMs: number | null
   speechEndToSubmitMs: number | null
+  audioQueueWaitMs: number | null
   roundTripMs: number | null
   captionMs: number | null
   serverProcessingMs: number | null
@@ -43,7 +44,7 @@ export const MAX_TIMING_RECORDS = 30
 
 const exportFields = [
   'serverChunkId', 'captureDurationMs', 'encodingMs', 'speechEndToSubmitMs',
-  'roundTripMs', 'captionMs', 'serverProcessingMs', 'sttMs', 'translationMs',
+  'audioQueueWaitMs', 'roundTripMs', 'captionMs', 'serverProcessingMs', 'sttMs', 'translationMs',
   'ttsMs', 'browserPreparationMs', 'queueWaitMs', 'playbackStartDelayMs', 'totalMs',
 ] as const
 
@@ -80,6 +81,7 @@ export function timingRecord(
     captureDurationMs: validMs(socket?.capture?.captureDurationMs),
     encodingMs: validMs(socket?.capture?.encodingMs),
     speechEndToSubmitMs: durationMs(end, socket?.submittedAtMs),
+    audioQueueWaitMs: durationMs(socket?.capture?.phraseEncodedAtMs, socket?.submittedAtMs),
     roundTripMs: durationMs(socket?.submittedAtMs, socket?.receivedAtMs),
     captionMs: durationMs(end, socket?.receivedAtMs),
     serverProcessingMs: validMs(result.processing_time_ms),
@@ -118,5 +120,20 @@ export function latencySummary(records: PhraseTimingRecord[]) {
     captionAverageMs: captions.length ? captions.reduce((sum, value) => sum + value, 0) / captions.length : null,
     captionP50Ms: percentile(captions, 0.5),
     captionP95Ms: percentile(captions, 0.95),
+  }
+}
+
+/** Session-only rolling statistics; null means no measurement was available. */
+export function advancedLatencyStats(records: PhraseTimingRecord[], field: 'captionMs' | 'totalMs' | 'sttMs' | 'translationMs' | 'ttsMs' | 'roundTripMs' | 'queueWaitMs') {
+  const values = records.map((record) => record[field]).filter((value): value is number =>
+    value !== null && Number.isFinite(value) && value >= 0)
+  return {
+    count: values.length,
+    averageMs: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
+    minMs: values.length ? Math.min(...values) : null,
+    maxMs: values.length ? Math.max(...values) : null,
+    p50Ms: percentile(values, 0.5),
+    p95Ms: values.length >= 2 ? percentile(values, 0.95) : null,
+    p99Ms: values.length >= 2 ? percentile(values, 0.99) : null,
   }
 }

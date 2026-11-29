@@ -31,6 +31,7 @@ def test_model_tables_constraints_and_timestamps() -> None:
         "user_preferences",
         "translation_sessions",
         "translation_messages",
+        "glossary_entries",
     }
 
     users = Base.metadata.tables["users"]
@@ -51,6 +52,7 @@ def test_model_tables_constraints_and_timestamps() -> None:
         "user_preferences": ("user_id", "users.id"),
         "translation_sessions": ("user_id", "users.id"),
         "translation_messages": ("session_id", "translation_sessions.id"),
+        "glossary_entries": ("user_id", "users.id"),
     }
     for table_name, (column_name, target) in expected_foreign_keys.items():
         table = Base.metadata.tables[table_name]
@@ -203,4 +205,4 @@ def test_initial_migration_emits_expected_postgresql_schema() -> None:
     assert "CREATE UNIQUE INDEX ix_users_email" in result.stdout
     assert "CREATE UNIQUE INDEX ix_user_sessions_token_hash" in result.stdout
     assert "UNIQUE (user_id)" in result.stdout
-    assert result.stdout.count("ON DELETE CASCADE") == 4
+    assert result.stdout.count("ON DELETE CASCADE") == 5
