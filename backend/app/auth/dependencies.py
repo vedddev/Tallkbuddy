@@ -18,12 +18,28 @@ class AuthenticatedSession:
     token: str
 
 
-async def require_authenticated_session(
-    request: Request, db: AsyncSession = Depends(get_db_session)
-) -> AuthenticatedSession:
+async def require_session_cookie(request: Request) -> str:
+    """Reject missing credentials before opening a database session."""
+
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    return token
+
+
+async def get_authentication_db_session(
+    _token: str = Depends(require_session_cookie),
+    db: AsyncSession = Depends(get_db_session),
+) -> AsyncSession:
+    """Keep the existing request-scoped database override and cleanup behavior."""
+
+    return db
+
+
+async def require_authenticated_session(
+    token: str = Depends(require_session_cookie),
+    db: AsyncSession = Depends(get_authentication_db_session),
+) -> AuthenticatedSession:
     active = await find_active_session(db, token)
     if active is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")

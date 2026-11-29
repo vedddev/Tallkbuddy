@@ -11,6 +11,7 @@ from app.core.rate_limit import SlidingWindowRateLimiter
 from tests.test_auth import AuthHarness, auth_harness  # noqa: F401 - isolated DB fixture
 from fastapi.testclient import TestClient
 from app.core.config import Settings
+from app.db.session import get_db_session
 from app.main import create_app
 
 
@@ -25,6 +26,12 @@ def test_http_body_limit_rejects_oversized_json_before_auth_or_parsing() -> None
 
 def test_http_body_limit_keeps_small_request_validation() -> None:
     app = create_app(Settings(_env_file=None, app_env="test", http_max_body_bytes=1024))
+
+    async def unused_database():
+        yield object()
+
+    # Request validation must not depend on a developer's DATABASE_URL.
+    app.dependency_overrides[get_db_session] = unused_database
     with TestClient(app) as client:
         response = client.post("/api/auth/register", json={})
     assert response.status_code == 422

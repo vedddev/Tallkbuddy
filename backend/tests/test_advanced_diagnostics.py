@@ -18,7 +18,10 @@ from app.core.config import Settings
 from app.core.observability import OperationalMetrics, SafeJsonFormatter
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.session import get_db_session
+from app.db.session import DatabaseConfigurationError
 from app.main import create_app
+from app.auth.security import SESSION_COOKIE_NAME
+from sqlalchemy.exc import SQLAlchemyError
 
 
 def test_rolling_metrics_are_bounded_and_empty_values_are_unavailable() -> None:
@@ -52,6 +55,71 @@ def test_diagnostics_require_auth_and_hide_process_metrics_by_default() -> None:
     assert session.json() == {"scope": "session", "authenticated": True, "diagnostics_enabled": True, "metrics": None}
     assert system.status_code == 404
     assert "user" not in str(session.json())
+
+
+def test_missing_cookie_does_not_open_database_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = 0
+
+    def unavailable_sessionmaker():
+        nonlocal calls
+        calls += 1
+        raise DatabaseConfigurationError("private database configuration")
+
+    monkeypatch.setattr("app.db.session.get_sessionmaker", unavailable_sessionmaker)
+    app = create_app(Settings(_env_file=None, app_env="test", database_url=None))
+    with TestClient(app) as client:
+        for path in ("/api/auth/me", "/api/diagnostics/session", "/api/diagnostics/system"):
+            response = client.get(path)
+            assert response.status_code == 401
+            assert response.json() == {"detail": "Not authenticated"}
+    assert calls == 0
+
+
+def test_present_cookie_reports_database_configuration_failure_safely(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable_sessionmaker():
+        raise DatabaseConfigurationError("private database configuration")
+
+    monkeypatch.setattr("app.db.session.get_sessionmaker", unavailable_sessionmaker)
+    app = create_app(Settings(_env_file=None, app_env="test", database_url=None))
+    with TestClient(app) as client:
+        client.cookies.set(SESSION_COOKIE_NAME, "invalid-token")
+        response = client.get("/api/diagnostics/session")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
+    assert "private" not in response.text
+
+
+def test_database_failure_during_session_lookup_is_sanitized() -> None:
+    async def broken_session():
+        raise SQLAlchemyError("private connection detail")
+        yield  # Make this a dependency generator without creating a real connection.
+
+    app = create_app(Settings(_env_file=None, app_env="test", database_url=None))
+    app.dependency_overrides[get_db_session] = broken_session
+    with TestClient(app) as client:
+        client.cookies.set(SESSION_COOKIE_NAME, "invalid-token")
+        response = client.get("/api/diagnostics/session")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
+    assert "private" not in response.text
+
+
+def test_session_lookup_database_error_is_sanitized(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def isolated_session():
+        yield object()
+
+    monkeypatch.setattr(
+        "app.auth.dependencies.find_active_session",
+        AsyncMock(side_effect=SQLAlchemyError("private query detail")),
+    )
+    app = create_app(Settings(_env_file=None, app_env="test", database_url=None))
+    app.dependency_overrides[get_db_session] = isolated_session
+    with TestClient(app) as client:
+        client.cookies.set(SESSION_COOKIE_NAME, "invalid-token")
+        response = client.get("/api/diagnostics/session")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
+    assert "private" not in response.text
 
 
 def test_explicit_development_system_metrics_have_no_secrets() -> None:
