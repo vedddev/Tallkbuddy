@@ -4,6 +4,8 @@
 
 The frontend Nginx container serves React and proxies `/api` and `/ws` to one non-public FastAPI container. A PostgreSQL container uses a named volume. An **external HTTPS proxy** terminates TLS and forwards to the Compose frontend's loopback-only port. [`compose-tls-proxy.conf.example`](compose-tls-proxy.conf.example) is a host-Nginx example; replace its domain and certificate paths. Validate its syntax and certificate before public exposure. Do not publish the backend or database ports.
 
+Both Docker builds use the repository root as their context. This preserves the frontend's existing import of `shared/languages.json`; the root `.dockerignore` keeps local environment files, virtual environments, and dependencies out of the context. `frontend/.dockerignore` does not apply when the context is the repository root. The direct frontend image command is `docker build -f frontend/Dockerfile .`.
+
 Docker was unavailable in this development environment; these images and Compose services have **not** been built or started here. CI has build steps, but a hosted run must confirm them.
 
 1. Set `POSTGRES_USER`, `POSTGRES_DB`, and `POSTGRES_PASSWORD` privately for Compose. Create ignored `backend/.env.production` from the documented variables. Set `APP_ENV=production`, exact `PUBLIC_ORIGIN`, matching `CORS_ORIGINS`, `DATABASE_URL` using host `db`, and private `GROQ_API_KEY`. Keep Azure disabled unless provisioned.

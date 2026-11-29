@@ -1,5 +1,6 @@
 FROM python:3.11-slim AS wheels
 WORKDIR /build
+RUN python -m pip install --no-cache-dir pip==26.3 setuptools==84.2.1
 COPY backend/requirements-prod.txt ./
 RUN python -m pip wheel --no-cache-dir --wheel-dir /wheels -r requirements-prod.txt
 
@@ -7,6 +8,7 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app/backend
 RUN groupadd --system talkbuddy && useradd --system --gid talkbuddy --home-dir /app talkbuddy
+RUN python -m pip install --no-cache-dir pip==26.3 setuptools==84.2.1
 COPY --from=wheels /wheels /wheels
 COPY backend/requirements-prod.txt /tmp/requirements-prod.txt
 RUN python -m pip install --no-cache-dir --no-index --find-links=/wheels -r /tmp/requirements-prod.txt \
