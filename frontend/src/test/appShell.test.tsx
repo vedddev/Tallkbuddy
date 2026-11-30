@@ -87,11 +87,27 @@ describe('application shell', () => {
   it('opens the grouped command palette with Ctrl+K and restores focus on Escape', () => {
     renderShell()
     const trigger = screen.getByRole('button', { name: 'Open command palette' })
+    expect(trigger).toHaveClass('flex', 'h-9', 'md:w-[240px]')
+    expect(trigger).toHaveTextContent('Search anything...')
+    expect(trigger.querySelector('kbd')).toHaveTextContent('Ctrl K')
     trigger.focus()
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
     expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Workspace' })).toBeInTheDocument()
     fireEvent(screen.getByRole('dialog', { name: 'Command palette' }), new Event('cancel', { bubbles: true, cancelable: true }))
     expect(trigger).toHaveFocus()
+  })
+
+  it('shows the macOS shortcut in the compact search trigger', () => {
+    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'MacIntel' })
+    try {
+      renderShell()
+      const trigger = screen.getByRole('button', { name: 'Open command palette' })
+      expect(trigger.querySelector('kbd')).toHaveTextContent('⌘ K')
+      fireEvent.click(trigger)
+      expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument()
+    } finally {
+      Reflect.deleteProperty(navigator, 'platform')
+    }
   })
 })

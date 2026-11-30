@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest, ApiError, csrfToken } from '../lib/api'
+import { api, apiRequest, ApiError, csrfToken } from '../lib/api'
 
 afterEach(() => { vi.unstubAllGlobals(); document.cookie = 'talkbuddy_csrf=; Max-Age=0' })
 
@@ -23,6 +23,20 @@ describe('typed API client', () => {
 
   it('rejects writes without a readable CSRF cookie', async () => {
     await expect(apiRequest('/api/history', { method: 'DELETE' })).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('sends voice-question WAV as authenticated multipart data without a forced JSON content type', async () => {
+    document.cookie = 'talkbuddy_csrf=csrf-value'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ text: 'Question?', detected_language: 'en' }) })
+    vi.stubGlobal('fetch', fetchMock)
+    await api.transcribeQuestion(new Blob(['RIFF'], { type: 'audio/wav' }))
+    const [url, options] = fetchMock.mock.calls[0]
+    expect((url as URL).pathname).toBe('/api/ai/transcribe')
+    expect(options.credentials).toBe('include')
+    expect(options.headers['X-CSRF-Token']).toBe('csrf-value')
+    expect(options.headers['Content-Type']).toBeUndefined()
+    expect(options.body).toBeInstanceOf(FormData)
+    expect(options.body.get('audio')).toMatchObject({ name: 'question.wav', type: 'audio/wav' })
   })
 
   it('shows the backend detail and handles network failures', async () => {

@@ -21,7 +21,7 @@ it('persists language, speech rate, and history preferences through the existing
   fireEvent.change(screen.getByLabelText('Default source'), { target: { value: 'en' } })
   fireEvent.change(screen.getByLabelText('Default target'), { target: { value: 'ja' } })
   fireEvent.change(screen.getByLabelText('Speech speed'), { target: { value: '1.5' } })
-  fireEvent.click(screen.getByRole('checkbox', { name: /Allow history saving/ }))
+  fireEvent.click(screen.getByRole('switch', { name: /Allow history saving/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
   await waitFor(() => expect(update).toHaveBeenCalledWith({ source_language: 'en', target_language: 'ja', speech_rate: 1.5, save_history_enabled: true }))
   expect(screen.getByRole('status', { name: 'Saved' })).toBeInTheDocument()

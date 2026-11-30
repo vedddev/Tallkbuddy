@@ -20,7 +20,7 @@ it('adds a Unicode term with language and case options', async () => {
   fireEvent.change(screen.getByLabelText('Preferred translation'), { target: { value: 'फास्टएपीआई' } })
   fireEvent.change(screen.getByLabelText('Source language'), { target: { value: 'en' } })
   fireEvent.change(screen.getByLabelText('Target language'), { target: { value: 'hi' } })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Match case exactly' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Match case exactly' }))
   fireEvent.click(screen.getByRole('button', { name: 'Add term' }))
   await waitFor(() => expect(add).toHaveBeenCalledWith({
     source_term: 'FastAPI', preferred_translation: 'फास्टएपीआई',

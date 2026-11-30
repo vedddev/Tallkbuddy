@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeading } from '../components/PageHeading'
 import { Button, Card, EmptyState, Input } from '../components/ui/Primitives'
+import { CustomSelect } from '../components/ui/CustomSelect'
 import { useOnboarding } from '../contexts/OnboardingContext'
 
 const guides = [
@@ -26,7 +27,7 @@ export function HelpPage() {
   const categories = useMemo(() => ['All topics', ...new Set(guides.map((guide) => guide.category))], [])
   const visible = guides.filter((guide) => (category === 'All topics' || guide.category === category) && `${guide.category} ${guide.title} ${guide.body}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
   return <div className="min-w-0 space-y-5"><PageHeading eyebrow="HELP CENTER" title="How can we help?" description="Practical guidance for the features available in this version of TalkBuddy." /><Button type="button" onClick={start}>Restart onboarding</Button>
-    <Card className="p-5"><Input id="help-search" label="Search help" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search permissions, captions, history…" /><label htmlFor="help-category" className="mt-4 block text-xs font-medium sm:hidden">Category</label><select id="help-category" className="field mt-2 w-full sm:hidden" value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((item) => <option key={item} value={item}>{item}</option>)}</select><div className="mt-4 hidden flex-wrap gap-2 sm:flex" aria-label="Help categories">{categories.map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)} className={category === item ? 'btn-primary' : 'btn-secondary'}>{item}</button>)}</div></Card>
+    <Card className="p-5"><Input id="help-search" label="Search help" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search permissions, captions, history…" /><CustomSelect id="help-category" label="Category" className="mt-4 sm:hidden" value={category} onChange={setCategory} options={categories.map((item) => ({ value: item, label: item }))} /><div className="mt-4 hidden flex-wrap gap-2 sm:flex" aria-label="Help categories">{categories.map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)} className={category === item ? 'btn-primary' : 'btn-secondary'}>{item}</button>)}</div></Card>
     {visible.length ? <div className="grid min-w-0 gap-3 md:grid-cols-2">{visible.map((guide) => <Card key={guide.title} className="min-w-0 p-4"><details><summary className="cursor-pointer text-sm font-semibold marker:text-accent">{guide.title}</summary><p className="mt-3 break-words text-sm leading-6 text-muted">{guide.body}</p><Link to={guide.to} className="mt-3 inline-block text-xs font-medium text-accent underline">Open {guide.category}</Link></details><p className="mt-2 text-xs text-muted">{guide.category}</p></Card>)}</div> : <EmptyState title="No matching help topics" description="Try another search or choose All topics." />}
   </div>
 }

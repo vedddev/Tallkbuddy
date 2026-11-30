@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Button, Card } from './ui/Primitives'
+import { CustomSelect } from './ui/CustomSelect'
 import { transcriptFileName, transcriptPrintHtml, transcriptSrt, transcriptTxt, type TranscriptEntry, type TranscriptSelection, type TranscriptSession } from '../lib/transcriptExport'
 
 interface Props { session: TranscriptSession | null; entries: TranscriptEntry[]; truncated: number }
@@ -45,7 +46,7 @@ export function TranscriptExportControls({ session, entries, truncated }: Props)
   }
   return <Card className="min-w-0 p-4 sm:p-5" aria-label="Transcript export">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-semibold">Export transcript</h2><p className="mt-1 text-xs text-muted">Finalized captions on this device only. Export does not enable or upload history.</p></div><span className="text-xs text-muted">{entries.length} phrases</span></div>
-    <div className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-[180px] text-xs font-medium" htmlFor="transcript-content">Content<select id="transcript-content" className="input mt-1 w-full" value={selection} onChange={(event) => { setSelection(event.target.value as TranscriptSelection); setNotice('') }}><option value="bilingual">Bilingual</option><option value="original">Original only</option><option value="translated">Translated only</option></select></label><Button type="button" disabled={!hasCaptions} onClick={() => save('txt')}>Download TXT</Button><Button type="button" disabled={!hasCaptions} onClick={() => save('srt')}>Download SRT</Button><Button type="button" disabled={!hasCaptions} onClick={printPdf}>Print / Save PDF</Button></div>
+    <div className="mt-4 flex flex-wrap items-end gap-3"><CustomSelect id="transcript-content" label="Content" className="min-w-[180px]" value={selection} onChange={(value) => { setSelection(value as TranscriptSelection); setNotice('') }} options={[{ value: 'bilingual', label: 'Bilingual' }, { value: 'original', label: 'Original only' }, { value: 'translated', label: 'Translated only' }]} /><Button type="button" disabled={!hasCaptions} onClick={() => save('txt')}>Download TXT</Button><Button type="button" disabled={!hasCaptions} onClick={() => save('srt')}>Download SRT</Button><Button type="button" disabled={!hasCaptions} onClick={printPdf}>Print / Save PDF</Button></div>
     {truncated > 0 && <p className="mt-3 text-xs text-[var(--color-warning)]">{truncated} older phrases are no longer in memory and will not be exported.</p>}
     {srt && hasCaptions && (srt.skippedUntimed > 0 || srt.skippedNoText > 0) && <p className="mt-3 text-xs text-muted">SRT requires real speech start and end timing. It will omit {srt.skippedUntimed} untimed and {srt.skippedNoText} phrases without {selection === 'translated' ? 'translation' : 'text'}.</p>}
     {notice && <p role="status" className="mt-3 text-xs text-muted">{notice}</p>}

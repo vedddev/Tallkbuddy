@@ -28,7 +28,7 @@ type RequestOptions = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unk
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method || 'GET'
   const headers: Record<string, string> = { ...options.headers }
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (options.body !== undefined && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json'
   if (method !== 'GET' && path !== '/api/auth/login' && path !== '/api/auth/register') {
     const token = csrfToken(document.cookie)
     if (!token) throw new ApiError(403, 'Your security cookie is missing. Sign in again and retry.')
@@ -40,7 +40,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       method,
       credentials: 'include',
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.body === undefined ? undefined : options.body instanceof FormData ? options.body : JSON.stringify(options.body),
       signal: options.signal,
     })
   } catch (cause) {
@@ -88,6 +88,11 @@ export const api = {
     headers: session_id ? { 'Idempotency-Key': crypto.randomUUID() } : undefined,
     body: { text, target_language, save_history: Boolean(session_id), ...(session_id ? { session_id } : {}), ...(source_language ? { source_language } : {}) },
   }),
+  transcribeQuestion: (audio: Blob, signal?: AbortSignal) => {
+    const body = new FormData()
+    body.append('audio', audio, 'question.wav')
+    return apiRequest<{ text: string; detected_language: string | null }>('/api/ai/transcribe', { method: 'POST', body, signal })
+  },
   summarizeMeeting: (snapshot: MeetingSnapshot, summary_language: Language, signal?: AbortSignal) =>
     apiRequest<MeetingReport>('/api/meetings/summarize', { method: 'POST', body: { ...snapshot, summary_language }, signal }),
   askMeeting: (snapshot: MeetingSnapshot, question: string, answer_language: Language, signal?: AbortSignal) =>

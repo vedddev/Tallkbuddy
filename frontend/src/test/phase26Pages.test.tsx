@@ -20,7 +20,7 @@ function mockAccount() {
 }
 
 it.each([
-  ['/meeting-intelligence', 'Understand the conversation'],
+  ['/meeting-intelligence', 'Meeting Intelligence'],
   ['/glossary', 'Personal Glossary'],
   ['/diagnostics', 'Session diagnostics'],
   ['/profile', 'Your profile'],
@@ -67,7 +67,7 @@ it('loads only a bounded saved transcript and warns before discarding an unsaved
   window.history.pushState({}, '', '/meeting-intelligence')
   render(<App />)
   fireEvent.change(await screen.findByLabelText('Previously saved session'), { target: { value: 'session-1' } })
-  expect(await screen.findByText('1 finalized phrases in this session')).toBeInTheDocument()
+  expect(await screen.findByText('1 finalized phrase')).toBeInTheDocument()
   expect(session).toHaveBeenCalledWith('session-1', 0, 100)
   expect(summarize).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Generate Summary' }))

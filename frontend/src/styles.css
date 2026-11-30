@@ -100,6 +100,7 @@
 
 @keyframes page-enter { from { opacity: .7; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes dialog-enter { from { opacity: .7; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes dropdown-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-4px); } }
 @keyframes wave { 0%, 100% { transform: scaleY(.55); opacity: .55; } 50% { transform: scaleY(1); opacity: 1; } }
 .animate-wave { animation: wave 1s ease-in-out infinite; }
 .demo-wave { animation: wave 1.25s ease-in-out infinite; transform-origin: bottom; }
