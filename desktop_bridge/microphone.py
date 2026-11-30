@@ -173,7 +173,9 @@ def capture_microphone(device: AudioDevice, on_phrase: Callable[[CapturedPhrase]
                        *, duration: float | None = None, diagnostics: bool = False,
                        config: CaptureConfig | None = None, backend: Any | None = None,
                        report: Callable[[str], None] = print,
-                       stop_event: Event | None = None, pause_event: Event | None = None) -> CaptureSummary:
+                       stop_event: Event | None = None, pause_event: Event | None = None,
+                       on_ready: Callable[[], None] | None = None,
+                       on_level: Callable[[float], None] | None = None) -> CaptureSummary:
     """Capture only after an explicit caller action; never persist or transmit WAV bytes."""
     config = config or CaptureConfig()
     config.validate()
@@ -195,6 +197,8 @@ def capture_microphone(device: AudioDevice, on_phrase: Callable[[CapturedPhrase]
             "or explicitly select another host-API entry for the same microphone."
         )
     rate, channels = usable.sample_rate, usable.channels
+    if stop_event is not None and stop_event.is_set():
+        return CaptureSummary(0, 0, 0, 0)
     blocks: Queue[tuple[np.ndarray, float]] = Queue(maxsize=config.queue_blocks)
     dropped_frames = 0
     stream_error: str | None = None
@@ -223,11 +227,20 @@ def capture_microphone(device: AudioDevice, on_phrase: Callable[[CapturedPhrase]
     start = time.perf_counter()
     last_report = start
     previous_drops = 0
+    was_paused = False
     report(f"Capturing device {device.index}: {device.name} [{device.host_api}, {rate} Hz, {channels} input channel(s); 16 kHz mono WAV output]. Press Ctrl+C to stop.")
     try:
         with backend.InputStream(device=device.index, samplerate=rate, channels=channels, dtype="float32",
                                  blocksize=0, callback=callback) as stream:
+            if on_ready is not None and (stop_event is None or not stop_event.is_set()):
+                on_ready()
             while (duration is None or time.perf_counter() - start < duration) and (stop_event is None or not stop_event.is_set()):
+                if pause_event is not None and pause_event.is_set():
+                    segmenter.reset()
+                    was_paused = True
+                elif was_paused:
+                    segmenter.reset()
+                    was_paused = False
                 if stream_error:
                     raise CaptureError(stream_error)
                 if hasattr(stream, "active") and not stream.active:
@@ -244,6 +257,8 @@ def capture_microphone(device: AudioDevice, on_phrase: Callable[[CapturedPhrase]
                     previous_drops = dropped_frames
                 mono = block.mean(axis=1) if block.shape[1] > 1 else block[:, 0]
                 phrase = segmenter.push(mono, captured_at_ms)
+                if on_level is not None:
+                    on_level(segmenter.level)
                 if phrase is not None:
                     on_phrase(phrase)
                     phrase_count += 1

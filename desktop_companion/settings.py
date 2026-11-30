@@ -1,0 +1,106 @@
+"""Non-sensitive desktop preferences; credentials are never persisted here."""
+
+from dataclasses import dataclass, replace
+from typing import Any, Protocol
+
+from desktop_bridge.live_client import language_code, server_origin
+from desktop_companion.shortcut_config import ACTION_NAMES, DEFAULT_SHORTCUTS, validate_shortcuts
+
+
+class SettingsStore(Protocol):
+    def value(self, key: str, default: Any = None) -> Any: ...
+    def setValue(self, key: str, value: Any) -> None: ...
+
+
+@dataclass(frozen=True)
+class CompanionSettings:
+    server: str = "http://127.0.0.1:8000"
+    source: str = "auto"
+    target: str = "hi"
+    audio_source: str = "microphone"
+    microphone_index: int | None = None
+    output_index: int | None = None
+    theme: str = "dark"
+    save_history: bool = False
+    minimize_to_tray: bool = True
+    floating_enabled: bool = True
+    always_on_top: bool = True
+    caption_mode: str = "bilingual"
+    caption_font_size: int = 12
+    caption_opacity: float = 0.94
+    caption_width: int = 420
+    caption_position: str = "bottom"
+    widget_x: int | None = None
+    widget_y: int | None = None
+    shortcuts_enabled: bool = True
+    shortcuts: tuple[str, ...] = DEFAULT_SHORTCUTS
+
+    def validated(self) -> "CompanionSettings":
+        server = server_origin(self.server)
+        source = language_code(self.source, allow_auto=True)
+        target = language_code(self.target)
+        if self.audio_source != "microphone":
+            raise ValueError("System audio capture is not available in the desktop companion yet.")
+        if self.theme not in {"dark", "light"}:
+            raise ValueError("Theme must be dark or light.")
+        if self.caption_mode not in {"translated", "bilingual"}:
+            raise ValueError("Caption mode must be translated or bilingual.")
+        if not 10 <= self.caption_font_size <= 24 or not 0.55 <= self.caption_opacity <= 1:
+            raise ValueError("Caption font size or opacity is outside the supported range.")
+        if not 300 <= self.caption_width <= 800 or self.caption_position not in {"top", "bottom"}:
+            raise ValueError("Caption width or position is invalid.")
+        if (self.widget_x is None) != (self.widget_y is None):
+            raise ValueError("Widget position requires both coordinates.")
+        if self.widget_x is not None and (not -100000 <= self.widget_x <= 100000 or not -100000 <= self.widget_y <= 100000):
+            raise ValueError("Widget position is outside the supported desktop range.")
+        validate_shortcuts(self.shortcuts)
+        for index in (self.microphone_index, self.output_index):
+            if index is not None and (not isinstance(index, int) or index < 0):
+                raise ValueError("Audio device indices must be nonnegative integers.")
+        if self.save_history:
+            raise ValueError("Desktop history saving is not available until a consent-aware session is implemented.")
+        return replace(self, server=server, source=source, target=target)
+
+    @classmethod
+    def from_store(cls, store: SettingsStore) -> "CompanionSettings":
+        try:
+            return cls(
+                server=str(store.value("server", cls.server)),
+                source=str(store.value("source", cls.source)),
+                target=str(store.value("target", cls.target)),
+                theme=str(store.value("theme", cls.theme)),
+                minimize_to_tray=str(store.value("minimize_to_tray", "true")).lower() == "true",
+                floating_enabled=str(store.value("floating_enabled", "true")).lower() == "true",
+                always_on_top=str(store.value("always_on_top", "true")).lower() == "true",
+                caption_mode=str(store.value("caption_mode", "bilingual")),
+                caption_font_size=int(store.value("caption_font_size", 12)),
+                caption_opacity=float(store.value("caption_opacity", 0.94)),
+                caption_width=int(store.value("caption_width", 420)),
+                caption_position=str(store.value("caption_position", "bottom")),
+                widget_x=int(store.value("widget_x")) if store.value("widget_x") is not None else None,
+                widget_y=int(store.value("widget_y")) if store.value("widget_y") is not None else None,
+                shortcuts_enabled=str(store.value("shortcuts_enabled", "true")).lower() == "true",
+                shortcuts=tuple(str(store.value(f"shortcut_{name}", DEFAULT_SHORTCUTS[index]))
+                                for index, name in enumerate(ACTION_NAMES)),
+            ).validated()
+        except (ValueError, TypeError):
+            return cls()
+
+    def save(self, store: SettingsStore) -> None:
+        value = self.validated()
+        # Device indices are session-only because Windows may reassign them after a reboot.
+        for key in ("server", "source", "target", "audio_source", "theme", "minimize_to_tray",
+                    "floating_enabled", "always_on_top", "caption_mode", "caption_font_size",
+                    "caption_opacity", "caption_width", "caption_position", "shortcuts_enabled"):
+            store.setValue(key, getattr(value, key))
+        for key in ("widget_x", "widget_y"):
+            if getattr(value, key) is None:
+                # QSettings.remove is available on the real store; simple test stores may omit it.
+                remove = getattr(store, "remove", None)
+                if callable(remove):
+                    remove(key)
+            else:
+                store.setValue(key, getattr(value, key))
+        for index, name in enumerate(ACTION_NAMES):
+            store.setValue(f"shortcut_{name}", value.shortcuts[index])
+

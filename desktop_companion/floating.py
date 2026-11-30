@@ -1,0 +1,302 @@
+"""One lightweight, non-activating view over the companion's existing session."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+import ctypes
+import sys
+
+from PySide6.QtCore import QPoint, QPropertyAnimation, QRect, QSize, Qt, QTimer
+from PySide6.QtGui import QGuiApplication, QMouseEvent
+from PySide6.QtWidgets import (
+    QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QProgressBar, QPushButton,
+    QVBoxLayout, QWidget,
+)
+
+from desktop_companion.session import SessionState
+from desktop_companion.settings import CompanionSettings
+
+
+ACTIVE_STATES = {SessionState.CONNECTING, SessionState.LISTENING, SessionState.PROCESSING,
+                 SessionState.PAUSED, SessionState.STOPPING}
+
+
+def animations_enabled() -> bool:
+    """Honor the Windows client-area animation accessibility preference."""
+    if sys.platform != "win32":
+        return False
+    enabled = ctypes.c_int()
+    try:
+        return bool(ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0) and enabled.value)
+    except (AttributeError, OSError):
+        return False
+
+
+def clamp_position(position: QPoint, size: QSize, bounds: QRect) -> QPoint:
+    return QPoint(
+        max(bounds.left(), min(position.x(), bounds.right() - size.width() + 1)),
+        max(bounds.top(), min(position.y(), bounds.bottom() - size.height() + 1)),
+    )
+
+
+class DragSurface(QFrame):
+    def __init__(self, moved: Callable[[QPoint], None], parent: QWidget) -> None:
+        super().__init__(parent)
+        self._moved = moved
+        self._offset: QPoint | None = None
+        self.setObjectName("floatSurface")
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._offset = event.globalPosition().toPoint() - self.window().pos()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # type: ignore[override]
+        if self._offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.window().move(event.globalPosition().toPoint() - self._offset)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # type: ignore[override]
+        if self._offset is not None:
+            self._offset = None
+            self._moved(self.window().pos())
+        super().mouseReleaseEvent(event)
+
+
+class FloatingCaptions(QWidget):
+    def __init__(self, settings: CompanionSettings, *, start: Callable[[], None],
+                 pause_resume: Callable[[], None], stop: Callable[[], None],
+                 open_main: Callable[[], None], copy: Callable[[], None],
+                 clear: Callable[[], None], moved: Callable[[int, int], None]) -> None:
+        flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowDoesNotAcceptFocus
+        if settings.always_on_top:
+            flags |= Qt.WindowType.WindowStaysOnTopHint
+        super().__init__(None, flags)
+        self.setObjectName("floatingWindow")
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setWindowTitle("TalkBuddy captions")
+        self._settings = settings
+        self._moved = moved
+        self._mode = "idle"
+        self._state = SessionState.IDLE
+        self._capture_active = False
+        self._fade: QPropertyAnimation | None = None
+        self._build(start, pause_resume, stop, open_main, copy, clear)
+        self.apply_settings(settings)
+        self.set_session(SessionState.IDLE, capture_active=False, can_start=False)
+        self._place_initial()
+        application = QGuiApplication.instance()
+        if application is not None:
+            application.screenRemoved.connect(self._screen_removed)
+
+    @property
+    def mode(self) -> str:
+        return self._mode
+
+    def _build(self, start, pause_resume, stop, open_main, copy, clear) -> None:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(5, 5, 5, 5)
+        surface = DragSurface(self._drag_finished, self)
+        outer.addWidget(surface)
+        layout = QVBoxLayout(surface)
+        layout.setContentsMargins(12, 8, 12, 9)
+        layout.setSpacing(8)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.indicator = QLabel("●")
+        self.indicator.setAccessibleName("Recording status")
+        self.status = QLabel("Idle")
+        self.status.setMinimumWidth(58)
+        self.duration = QLabel("00:00")
+        for label in (self.indicator, self.status, self.duration):
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        row.addWidget(self.indicator)
+        row.addWidget(self.status)
+        row.addStretch(1)
+        row.addWidget(self.duration)
+        layout.addLayout(row)
+        self.activity = QProgressBar()
+        self.activity.setRange(0, 100)
+        self.activity.setValue(0)
+        self.activity.setTextVisible(False)
+        self.activity.setFixedHeight(3)
+        self.activity.setAccessibleName("Measured audio activity")
+        self.activity.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        layout.addWidget(self.activity)
+        controls = QHBoxLayout()
+        controls.setSpacing(5)
+        self.start_button = self._button("Start", start, "Start configured interpretation")
+        self.pause_button = self._button("Pause", pause_resume, "Pause or resume interpretation")
+        self.stop_button = self._button("Stop", stop, "Stop interpretation immediately")
+        self.expand_button = self._button("Captions", self.toggle_captions, "Expand or collapse captions")
+        self.open_button = self._button("Open", open_main, "Open TalkBuddy main window")
+        for button in (self.start_button, self.pause_button, self.stop_button, self.expand_button, self.open_button):
+            controls.addWidget(button)
+        layout.addLayout(controls)
+        self.caption_area = QWidget()
+        caption_layout = QVBoxLayout(self.caption_area)
+        caption_layout.setContentsMargins(0, 3, 0, 0)
+        caption_layout.setSpacing(5)
+        self.original_label = QLabel("Original")
+        self.original = QPlainTextEdit()
+        self.original.setReadOnly(True)
+        self.original.setMaximumBlockCount(60)
+        self.original.setPlaceholderText("Finalized original captions appear here.")
+        self.translated_label = QLabel("Translated")
+        self.translated = QPlainTextEdit()
+        self.translated.setReadOnly(True)
+        self.translated.setMaximumBlockCount(60)
+        self.translated.setPlaceholderText("Finalized translated captions appear here.")
+        caption_layout.addWidget(self.original_label)
+        caption_layout.addWidget(self.original)
+        caption_layout.addWidget(self.translated_label)
+        caption_layout.addWidget(self.translated)
+        footer = QHBoxLayout()
+        footer.addWidget(self._button("Copy", copy, "Copy current captions"))
+        footer.addWidget(self._button("Clear", clear, "Clear current captions"))
+        footer.addStretch(1)
+        caption_layout.addLayout(footer)
+        layout.addWidget(self.caption_area)
+        self.caption_area.hide()
+        self._resize_for_mode()
+
+    @staticmethod
+    def _button(label: str, callback: Callable[[], None], accessible: str) -> QPushButton:
+        button = QPushButton(label)
+        button.setAccessibleName(accessible)
+        button.clicked.connect(callback)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        return button
+
+    def apply_settings(self, settings: CompanionSettings) -> None:
+        self._settings = settings
+        self.setWindowOpacity(settings.caption_opacity)
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, settings.always_on_top)
+        self.original.setStyleSheet(f"font-size: {settings.caption_font_size}pt;")
+        self.translated.setStyleSheet(f"font-size: {settings.caption_font_size}pt;")
+        bilingual = settings.caption_mode == "bilingual"
+        self.original_label.setVisible(bilingual and self._mode == "expanded")
+        self.original.setVisible(bilingual and self._mode == "expanded")
+        self.setStyleSheet(self._style(settings.theme))
+        self._resize_for_mode()
+        self.ensure_visible()
+
+    @staticmethod
+    def _style(theme: str) -> str:
+        dark = theme == "dark"
+        surface = "#181820" if dark else "#FFFFFF"
+        text = "#F4F4F5" if dark else "#20202A"
+        muted = "#A1A1AA" if dark else "#595967"
+        border = "#353543" if dark else "#D9D9E3"
+        raised = "#252531" if dark else "#F0F0F5"
+        return f"""
+        QWidget#floatingWindow {{ background: transparent; color: {text}; }}
+        QFrame#floatSurface {{ background: {surface}; border: 1px solid {border}; border-radius: 17px; }}
+        QLabel {{ background: transparent; color: {text}; }}
+        QPlainTextEdit {{ background: {raised}; color: {text}; border: 1px solid {border}; border-radius: 9px; padding: 6px; }}
+        QPushButton {{ background: {raised}; color: {text}; border: 1px solid {border}; border-radius: 8px; min-height: 24px; padding: 2px 7px; }}
+        QPushButton:hover {{ border-color: #8B5CF6; }}
+        QPushButton:disabled {{ color: {muted}; }}
+        QProgressBar {{ background: {border}; border: 0; border-radius: 2px; }}
+        QProgressBar::chunk {{ background: #8B5CF6; border-radius: 2px; }}
+        """
+
+    def set_session(self, state: SessionState, *, capture_active: bool, can_start: bool) -> None:
+        self._state = state
+        self._capture_active = capture_active
+        if self._mode != "expanded":
+            self._mode = "active" if state in ACTIVE_STATES else "idle"
+        self.status.setText(state.value.capitalize())
+        color = "#EF4444" if capture_active and state != SessionState.PAUSED else (
+            "#F59E0B" if state in {SessionState.PAUSED, SessionState.CONNECTING, SessionState.STOPPING} else "#8B5CF6")
+        self.indicator.setStyleSheet(f"color: {color}; font-size: 14pt;")
+        self.indicator.setToolTip("Recording" if capture_active and state != SessionState.PAUSED else state.value.capitalize())
+        self.start_button.setEnabled(can_start and state not in ACTIVE_STATES)
+        self.stop_button.setEnabled(state in ACTIVE_STATES)
+        self.pause_button.setEnabled(state in {SessionState.LISTENING, SessionState.PROCESSING, SessionState.PAUSED})
+        self.pause_button.setText("Resume" if state == SessionState.PAUSED else "Pause")
+        if not capture_active or state in {SessionState.PAUSED, SessionState.STOPPING}:
+            self.activity.setValue(0)
+        self._resize_for_mode()
+
+    def set_level(self, value: float) -> None:
+        self.activity.setValue(round(max(0, min(1, value)) * 100) if self._capture_active else 0)
+
+    def set_duration(self, value: str) -> None:
+        self.duration.setText(value)
+
+    def add_caption(self, original: str, translated: str, detected: str, target: str) -> None:
+        self.original.appendPlainText(f"[{detected}] {original}")
+        self.translated.appendPlainText(f"[{target}] {translated}")
+
+    def clear_captions(self) -> None:
+        self.original.clear()
+        self.translated.clear()
+
+    def toggle_captions(self) -> None:
+        if self._mode == "expanded":
+            self._mode = "active" if self._state in ACTIVE_STATES else "idle"
+        else:
+            self._mode = "expanded"
+        self._resize_for_mode()
+        if self.isVisible() and animations_enabled():
+            if self._fade is not None:
+                self._fade.stop()
+            self._fade = QPropertyAnimation(self, b"windowOpacity", self)
+            self._fade.setDuration(160)
+            self._fade.setStartValue(self._settings.caption_opacity * 0.8)
+            self._fade.setEndValue(self._settings.caption_opacity)
+            self._fade.start()
+
+    def _resize_for_mode(self) -> None:
+        expanded = self._mode == "expanded"
+        self.caption_area.setVisible(expanded)
+        bilingual = self._settings.caption_mode == "bilingual"
+        self.original_label.setVisible(expanded and bilingual)
+        self.original.setVisible(expanded and bilingual)
+        self.translated_label.setVisible(expanded)
+        self.translated.setVisible(expanded)
+        width = self._settings.caption_width if expanded else 360
+        height = 340 if expanded and bilingual else 230 if expanded else 100
+        self.setFixedSize(width, height)
+        self.ensure_visible()
+
+    def _place_initial(self) -> None:
+        if self._settings.widget_x is not None:
+            self.move(self._settings.widget_x, self._settings.widget_y)
+            self.ensure_visible()
+            return
+        self._place_default()
+
+    def _place_default(self) -> None:
+        screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        bounds = screen.availableGeometry()
+        x = bounds.left() + (bounds.width() - self.width()) // 2
+        y = bounds.top() + 24 if self._settings.caption_position == "top" else bounds.bottom() - self.height() - 24
+        self.move(clamp_position(QPoint(x, y), self.size(), bounds))
+
+    def ensure_visible(self) -> None:
+        if not QGuiApplication.screens():
+            return
+        center = self.geometry().center()
+        screen = QGuiApplication.screenAt(center) or QGuiApplication.primaryScreen()
+        if screen is not None:
+            self.move(clamp_position(self.pos(), self.size(), screen.availableGeometry()))
+
+    def _screen_removed(self, _screen) -> None:
+        QTimer.singleShot(0, self.ensure_visible)
+
+    def reset_position(self) -> None:
+        self._place_default()
+        self._moved(self.pos().x(), self.pos().y())
+
+    def _drag_finished(self, position: QPoint) -> None:
+        self.ensure_visible()
+        self._moved(self.pos().x(), self.pos().y())
