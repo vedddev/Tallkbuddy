@@ -1,0 +1,17 @@
+# Pinned direct runtime dependencies for the manual Windows build.
+numpy==2.4.6
+sounddevice==0.5.6
+httpx==0.28.1
+websockets==15.0.1
+PySide6-Essentials==6.12.0
+PyAudioWPatch==0.2.12.9
+# Runtime transitive dependencies pinned for the reviewed Windows build.
+anyio==4.16.0
+certifi==2026.10.23
+cffi==2.1.1
+h11==0.16.0
+httpcore==1.0.9
+idna==3.20
+pycparser==3.12
+shiboken6==6.12.0
+typing_extensions==4.16.0

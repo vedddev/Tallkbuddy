@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from desktop_bridge.live_client import language_code, server_origin
+from desktop_companion.activity_detection import SUPPORTED_APPS
 from desktop_companion.shortcut_config import ACTION_NAMES, DEFAULT_SHORTCUTS, validate_shortcuts
 
 
@@ -34,13 +35,23 @@ class CompanionSettings:
     widget_y: int | None = None
     shortcuts_enabled: bool = True
     shortcuts: tuple[str, ...] = DEFAULT_SHORTCUTS
+    detection_enabled: bool = False
+    meeting_suggestions: bool = True
+    media_suggestions: bool = True
+    detection_apps: tuple[str, ...] = SUPPORTED_APPS
+    detection_cooldown_seconds: int = 300
 
     def validated(self) -> "CompanionSettings":
         server = server_origin(self.server)
         source = language_code(self.source, allow_auto=True)
         target = language_code(self.target)
-        if self.audio_source != "microphone":
-            raise ValueError("System audio capture is not available in the desktop companion yet.")
+        if self.audio_source not in {"microphone", "system"}:
+            raise ValueError("Audio source must be microphone or system.")
+        if (not isinstance(self.detection_cooldown_seconds, int)
+                or not 30 <= self.detection_cooldown_seconds <= 3600):
+            raise ValueError("Detection cooldown must be 30 to 3600 seconds.")
+        if len(self.detection_apps) != len(set(self.detection_apps)) or not set(self.detection_apps) <= set(SUPPORTED_APPS):
+            raise ValueError("Detection applications are invalid.")
         if self.theme not in {"dark", "light"}:
             raise ValueError("Theme must be dark or light.")
         if self.caption_mode not in {"translated", "bilingual"}:
@@ -68,6 +79,7 @@ class CompanionSettings:
                 server=str(store.value("server", cls.server)),
                 source=str(store.value("source", cls.source)),
                 target=str(store.value("target", cls.target)),
+                audio_source=str(store.value("audio_source", cls.audio_source)),
                 theme=str(store.value("theme", cls.theme)),
                 minimize_to_tray=str(store.value("minimize_to_tray", "true")).lower() == "true",
                 floating_enabled=str(store.value("floating_enabled", "true")).lower() == "true",
@@ -82,6 +94,12 @@ class CompanionSettings:
                 shortcuts_enabled=str(store.value("shortcuts_enabled", "true")).lower() == "true",
                 shortcuts=tuple(str(store.value(f"shortcut_{name}", DEFAULT_SHORTCUTS[index]))
                                 for index, name in enumerate(ACTION_NAMES)),
+                detection_enabled=str(store.value("detection_enabled", "false")).lower() == "true",
+                meeting_suggestions=str(store.value("meeting_suggestions", "true")).lower() == "true",
+                media_suggestions=str(store.value("media_suggestions", "true")).lower() == "true",
+                detection_apps=tuple(app for app in SUPPORTED_APPS
+                                     if str(store.value(f"detect_{app}", "true")).lower() == "true"),
+                detection_cooldown_seconds=int(store.value("detection_cooldown_seconds", 300)),
             ).validated()
         except (ValueError, TypeError):
             return cls()
@@ -91,8 +109,11 @@ class CompanionSettings:
         # Device indices are session-only because Windows may reassign them after a reboot.
         for key in ("server", "source", "target", "audio_source", "theme", "minimize_to_tray",
                     "floating_enabled", "always_on_top", "caption_mode", "caption_font_size",
-                    "caption_opacity", "caption_width", "caption_position", "shortcuts_enabled"):
+                    "caption_opacity", "caption_width", "caption_position", "shortcuts_enabled",
+                    "detection_enabled", "meeting_suggestions", "media_suggestions", "detection_cooldown_seconds"):
             store.setValue(key, getattr(value, key))
+        for app in SUPPORTED_APPS:
+            store.setValue(f"detect_{app}", app in value.detection_apps)
         for key in ("widget_x", "widget_y"):
             if getattr(value, key) is None:
                 # QSettings.remove is available on the real store; simple test stores may omit it.

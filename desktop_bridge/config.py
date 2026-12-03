@@ -4,9 +4,16 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import sys
 
 
-LANGUAGE_REGISTRY_PATH = Path(__file__).resolve().parents[1] / "shared" / "languages.json"
+def language_registry_path() -> Path:
+    """Resolve the shared registry in source checkouts and PyInstaller bundles."""
+    root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+    return root / "shared" / "languages.json"
+
+
+LANGUAGE_REGISTRY_PATH = language_registry_path()
 
 
 @dataclass(frozen=True)
@@ -22,7 +29,7 @@ class LanguageSpec:
 def load_language_registry() -> tuple[LanguageSpec, ...]:
     """Shared metadata for a later multilingual pipeline; no provider calls here."""
 
-    entries = json.loads(LANGUAGE_REGISTRY_PATH.read_text(encoding="utf-8"))
+    entries = json.loads(language_registry_path().read_text(encoding="utf-8"))
     languages = tuple(LanguageSpec(**entry) for entry in entries)
     if len({language.code for language in languages}) != len(languages):
         raise ValueError("Language registry contains duplicate codes")

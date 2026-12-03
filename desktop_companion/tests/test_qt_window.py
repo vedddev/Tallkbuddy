@@ -16,6 +16,8 @@ from desktop_companion.devices import DeviceSnapshot
 from desktop_companion.loopback_capture import LoopbackEndpoint
 from desktop_bridge.audio_devices import AudioDevice
 from desktop_companion.session import SessionState
+from desktop_companion.activity_detection import Observation
+from desktop_companion.settings import CompanionSettings
 from desktop_companion.theme import stylesheet
 
 
@@ -53,6 +55,121 @@ def test_native_shell_is_idle_and_scrollable(native_window):
     assert native_window.microphone.currentData() is None
     assert native_window.connection_status.text().startswith("Signed out")
     assert native_window.centralWidget().horizontalScrollBar().maximum() == 0
+    assert not native_window.settings.detection_enabled
+    assert not native_window._activity_timer.isActive()
+
+
+def test_activity_suggestion_requires_explicit_start_and_auth(native_window):
+    from dataclasses import replace
+    native_window.settings = replace(native_window.settings, detection_enabled=True)
+    hint = Observation(frozenset({"chrome.exe"}), "chrome.exe", "Google Meet - private title")
+    native_window._activity_observed(hint)
+    assert not native_window.activity_notice.isVisible()
+    native_window._activity_observed(hint)
+    assert native_window.activity_notice.isVisible()
+    assert "Google Meet" in native_window.activity_notice.heading.text()
+    assert "private title" not in native_window.activity_notice.description.text()
+    assert not native_window.activity_notice.start_button.isEnabled()
+    assert native_window.live_worker is None
+    native_window._notice_start()
+    assert native_window.live_worker is None
+    assert "Sign in" in native_window.message.text()
+    native_window.activity_notice.not_now_button.click()
+    assert not native_window.activity_notice.isVisible()
+    native_window.sign_out()
+    native_window.request_quit()
+    assert not native_window._activity_timer.isActive()
+
+
+def test_notice_start_reuses_system_consent(native_window, monkeypatch):
+    from dataclasses import replace
+    class Auth:
+        signed_in = True
+        def sign_out(self):
+            self.signed_in = False
+    native_window.auth = Auth()
+    endpoint = LoopbackEndpoint(7, "Speakers", 48000, 2, True)
+    native_window._loopbacks_loaded((endpoint,))
+    native_window.audio_source.setCurrentIndex(native_window.audio_source.findData("system"))
+    native_window._update_auth_display()
+    assert native_window._ready_to_start()
+    monkeypatch.setattr(window_module.QMessageBox, "question", lambda *_args: window_module.QMessageBox.StandardButton.No)
+    native_window._notice_start()
+    assert native_window.live_worker is None
+    assert native_window.session.state is SessionState.IDLE
+    assert not native_window._shortcut_start_armed
+
+
+def test_activity_end_offers_stop_reminder_without_stopping(native_window):
+    from dataclasses import replace
+    native_window.settings = replace(native_window.settings, detection_enabled=True)
+    native_window._last_suggested_app = "meet"
+    sentinel = object()
+    native_window.live_worker = sentinel
+    inactive = Observation(frozenset({"teams.exe"}), "teams.exe", "Microsoft Teams")
+    native_window._activity_observed(inactive)
+    native_window._activity_observed(inactive)
+    assert native_window.activity_notice.isVisible()
+    assert native_window.activity_notice.start_button.text() == "Stop interpretation"
+    assert native_window.live_worker is sentinel  # detection never stops an uncertain session
+    native_window.live_worker = None
+    native_window.activity_notice.hide()
+
+
+def test_notice_rejects_invalid_target_even_with_authenticated_account(native_window):
+    class Auth:
+        signed_in = True
+        def sign_out(self):
+            self.signed_in = False
+    native_window.auth = Auth()
+    native_window.target.blockSignals(True)
+    native_window.target.addItem("Invalid", "bad-code")
+    native_window.target.setCurrentIndex(native_window.target.findData("bad-code"))
+    native_window.target.blockSignals(False)
+    native_window._notice_start()
+    assert native_window.live_worker is None
+    assert "supported target language" in native_window.message.text()
+
+
+def test_detection_poll_task_and_quit_cleanup(native_window):
+    from dataclasses import replace
+    class Provider:
+        def observe(self):
+            return Observation(frozenset(), "", "")
+    native_window.settings = replace(native_window.settings, detection_enabled=True)
+    native_window.activity_provider = Provider()
+    native_window._activity_timer.start()
+    native_window._poll_activity()
+    app = native_window.application
+    deadline = time.monotonic() + 2
+    while native_window._threads and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.005)
+    app.processEvents()
+    assert not native_window._detection_pending
+    native_window.request_quit()
+    assert not native_window._activity_timer.isActive()
+
+
+def test_logout_hides_suggestion_and_blocks_activation(native_window):
+    class Auth:
+        signed_in = True
+        def sign_out(self):
+            self.signed_in = False
+    native_window.auth = Auth()
+    native_window.activity_notice.show_activity(
+        window_module.classify(Observation(frozenset({"chrome.exe"}), "chrome.exe", "Google Meet")),
+        source="Auto", target="Hindi", audio_source="Microphone", can_start=True)
+    assert native_window.activity_notice.isVisible()
+    native_window.sign_out()
+    assert not native_window.activity_notice.isVisible()
+    app = native_window.application
+    deadline = time.monotonic() + 2
+    while native_window._threads and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.005)
+    native_window._notice_start()
+    assert native_window.live_worker is None
 
 
 def test_background_task_completes_and_quit_cleans_up(native_window):
@@ -81,6 +198,21 @@ def test_theme_styles_and_history_remain_safe(native_window):
     assert dialog.value.save_history is False
     assert "#F7F7FA" in stylesheet("light")
     assert "#0F0F15" in stylesheet("dark")
+
+
+def test_detection_settings_require_explicit_opt_in(native_window):
+    dialog = window_module.SettingsDialog(native_window.settings, signed_in=False, parent=native_window)
+    assert not dialog.detection_enabled.isChecked()
+    dialog.detection_enabled.setChecked(True)
+    dialog.detection_apps["vlc"].setChecked(False)
+    dialog.detection_cooldown.setValue(120)
+    dialog.default_source.setCurrentIndex(dialog.default_source.findData("system"))
+    dialog.default_target.setCurrentIndex(dialog.default_target.findData("mr"))
+    dialog.accept_settings()
+    assert dialog.value.detection_enabled
+    assert "vlc" not in dialog.value.detection_apps
+    assert dialog.value.detection_cooldown_seconds == 120
+    assert dialog.value.audio_source == "system" and dialog.value.target == "mr"
 
 
 def test_microphone_start_stop_and_logout_cleanup(native_window, monkeypatch):

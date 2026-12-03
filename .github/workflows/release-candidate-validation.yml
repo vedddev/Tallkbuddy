@@ -1,0 +1,62 @@
+name: Release candidate container validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disposable-linux-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      COMPOSE_PROJECT_NAME: tbphase36${{ github.run_id }}
+      POSTGRES_USER: talkbuddy
+      POSTGRES_DB: talkbuddy
+      POSTGRES_PASSWORD: ci-disposable-only
+      TALKBUDDY_HTTP_PORT: '8080'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Verify mocked WebSocket translation integration
+        run: |
+          python -m pip install -r backend/requirements.txt
+          cd backend
+          python -m pytest -q tests/test_websocket.py
+      - name: Build and verify disposable Compose stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e backend/.env.production
+          touch backend/.env.production
+          dc() { docker compose -f compose.production.yml -f compose.release-check.yml "$@"; }
+          cleanup() {
+            dc down --volumes --remove-orphans || true
+            rm -f backend/.env.production
+          }
+          trap cleanup EXIT
+          dc config --quiet
+          dc build
+          dc up -d --wait db
+          dc run --rm backend python -m alembic upgrade head
+          dc up -d --wait backend frontend
+          dc exec -T frontend nginx -t
+          TALKBUDDY_CI_EPHEMERAL=1 python scripts/phase36_stack_smoke.py
+          original_revision="$(dc exec -T db psql -U talkbuddy -d talkbuddy -Atc 'select version_num from alembic_version' | tr -d '\r')"
+          original_users="$(dc exec -T db psql -U talkbuddy -d talkbuddy -Atc 'select count(*) from users' | tr -d '\r')"
+          test -n "$original_revision"
+          test "$original_users" -ge 1
+          dc exec -T db pg_dump -U talkbuddy -Fc talkbuddy > "$RUNNER_TEMP/talkbuddy-disposable.dump"
+          test -s "$RUNNER_TEMP/talkbuddy-disposable.dump"
+          dc exec -T db createdb -U talkbuddy talkbuddy_restore_test
+          dc exec -T db pg_restore --no-owner -U talkbuddy -d talkbuddy_restore_test < "$RUNNER_TEMP/talkbuddy-disposable.dump"
+          restored_revision="$(dc exec -T db psql -U talkbuddy -d talkbuddy_restore_test -Atc 'select version_num from alembic_version' | tr -d '\r')"
+          restored_users="$(dc exec -T db psql -U talkbuddy -d talkbuddy_restore_test -Atc 'select count(*) from users' | tr -d '\r')"
+          test "$restored_revision" = "$original_revision"
+          test "$restored_users" = "$original_users"
+          dc run --rm -e DATABASE_URL=postgresql+asyncpg://talkbuddy:ci-disposable-only@db:5432/talkbuddy_restore_test backend python -m alembic current
+          dc down --volumes --remove-orphans
+          test -z "$(docker ps -q --filter label=com.docker.compose.project=$COMPOSE_PROJECT_NAME)"

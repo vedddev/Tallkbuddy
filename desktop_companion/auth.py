@@ -14,6 +14,8 @@ class DesktopAuth:
         self._lock = RLock()
         self._client: httpx.Client | None = None
         self._server: str | None = None
+        self._signing_in = False
+        self._generation = 0
         self._login = login_fn
         self._logout = logout_fn
 
@@ -27,14 +29,29 @@ class DesktopAuth:
         if not email.strip() or not password:
             raise LiveClientError("Enter your email and password.")
         with self._lock:
-            if self._client is not None:
+            if self._client is not None or self._signing_in:
                 raise LiveClientError("Sign out before switching accounts or servers.")
+            self._signing_in = True
+            generation = self._generation
+        try:
             client = self._login(origin, email.strip(), password)
             if not client.cookies.get("talkbuddy_session"):
                 client.close()
                 raise LiveClientError("Login did not create a session.")
-            self._client = client
-            self._server = origin
+            with self._lock:
+                if generation == self._generation:
+                    self._client = client
+                    self._server = origin
+                    return
+            try:
+                self._logout(origin, client)
+            finally:
+                client.cookies.clear()
+                client.close()
+            raise LiveClientError("Sign-in was cancelled.")
+        finally:
+            with self._lock:
+                self._signing_in = False
 
     def session_cookie(self, server: str) -> str:
         origin = server_origin(server)
@@ -48,6 +65,7 @@ class DesktopAuth:
 
     def sign_out(self) -> None:
         with self._lock:
+            self._generation += 1
             client, server = self._client, self._server
             self._client = None
             self._server = None

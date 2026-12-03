@@ -14,8 +14,13 @@ from PySide6.QtWidgets import (
 )
 
 from desktop_bridge.config import load_language_registry
-from desktop_bridge.live_client import LiveClientError, server_origin
+from desktop_bridge.live_client import LiveClientError, language_code, server_origin
 
+from desktop_companion.activity_detection import (
+    SUPPORTED_APPS, Observation, SuggestionPolicy,
+    WindowsActivityProvider, classify,
+)
+from desktop_companion.activity_notice import ActivityNotice, NAMES
 from desktop_companion.auth import DesktopAuth
 from desktop_companion.audio_sources import MicrophoneSource
 from desktop_companion.backend import BackendConnectionFactory
@@ -62,7 +67,8 @@ def card() -> tuple[QFrame, QVBoxLayout]:
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, value: CompanionSettings, *, signed_in: bool, parent: QWidget) -> None:
+    def __init__(self, value: CompanionSettings, *, signed_in: bool,
+                 session_active: bool = False, parent: QWidget) -> None:
         super().__init__(parent)
         self.setWindowTitle("TalkBuddy settings")
         self.setMinimumWidth(420)
@@ -151,6 +157,43 @@ class SettingsDialog(QDialog):
         for entry in self.shortcut_inputs:
             entry.setEnabled(value.shortcuts_enabled)
         layout.addWidget(muted("Shortcuts use Windows RegisterHotKey. Start needs a configured, signed-in session and a prior explicit Start in this app run."))
+        layout.addWidget(QLabel("Meeting and media detection"))
+        self.detection_enabled = ToggleSwitch("Enable local activity detection")
+        self.detection_enabled.setChecked(value.detection_enabled)
+        layout.addWidget(self.detection_enabled)
+        self.meeting_suggestions = ToggleSwitch("Suggest for possible meetings")
+        self.meeting_suggestions.setChecked(value.meeting_suggestions)
+        layout.addWidget(self.meeting_suggestions)
+        self.media_suggestions = ToggleSwitch("Suggest for possible media")
+        self.media_suggestions.setChecked(value.media_suggestions)
+        layout.addWidget(self.media_suggestions)
+        self.detection_apps: dict[str, ToggleSwitch] = {}
+        for app in SUPPORTED_APPS:
+            toggle = ToggleSwitch(NAMES[app])
+            toggle.setChecked(app in value.detection_apps)
+            self.detection_apps[app] = toggle
+            layout.addWidget(toggle)
+        self.detection_cooldown = QSpinBox()
+        self.detection_cooldown.setRange(30, 3600)
+        self.detection_cooldown.setSuffix(" seconds")
+        self.detection_cooldown.setValue(value.detection_cooldown_seconds)
+        layout.addWidget(field("Suggestion cooldown", self.detection_cooldown))
+        self.default_target = QComboBox()
+        for language in load_language_registry():
+            if language.api_enabled:
+                self.default_target.addItem(language.name, language.code)
+        self.default_target.setCurrentIndex(max(0, self.default_target.findData(value.target)))
+        self.default_target.setEnabled(not session_active)
+        layout.addWidget(field("Default target language", self.default_target))
+        self.default_source = QComboBox()
+        self.default_source.addItem("Microphone", "microphone")
+        self.default_source.addItem("System audio", "system")
+        self.default_source.setCurrentIndex(max(0, self.default_source.findData(value.audio_source)))
+        self.default_source.setEnabled(not session_active)
+        layout.addWidget(field("Default audio source", self.default_source))
+        if session_active:
+            layout.addWidget(muted("Stop interpretation before changing default language or capture source."))
+        layout.addWidget(muted("Detection uses local process and foreground-window hints. It does not confirm playback or start recording."))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept_settings)
         buttons.rejected.connect(self.reject)
@@ -174,7 +217,14 @@ class SettingsDialog(QDialog):
                                  widget_x=None if self.reset_position_requested else self.value.widget_x,
                                  widget_y=None if self.reset_position_requested else self.value.widget_y,
                                  shortcuts_enabled=self.shortcuts_enabled.isChecked(),
-                                 shortcuts=tuple(entry.text().strip() for entry in self.shortcut_inputs)).validated()
+                                 shortcuts=tuple(entry.text().strip() for entry in self.shortcut_inputs),
+                                 detection_enabled=self.detection_enabled.isChecked(),
+                                 meeting_suggestions=self.meeting_suggestions.isChecked(),
+                                 media_suggestions=self.media_suggestions.isChecked(),
+                                 detection_apps=tuple(app for app in SUPPORTED_APPS if self.detection_apps[app].isChecked()),
+                                 detection_cooldown_seconds=self.detection_cooldown.value(),
+                                 target=str(self.default_target.currentData()),
+                                 audio_source=str(self.default_source.currentData())).validated()
         except (ValueError, LiveClientError) as exc:
             QMessageBox.warning(self, "Invalid settings", str(exc))
             return
@@ -224,6 +274,21 @@ class CompanionWindow(QMainWindow):
         )
         if self.settings.floating_enabled:
             self.floating.show()
+        self.activity_policy = SuggestionPolicy(self.settings.detection_cooldown_seconds)
+        self.activity_provider: WindowsActivityProvider | None = None
+        self._detection_pending = False
+        self._last_suggested_app: str | None = None
+        self._activity_absent_polls = 0
+        self._notice_app: str | None = None
+        self.activity_notice = ActivityNotice(
+            start=self._notice_start, stop=self.stop_session, dismiss=self._notice_dismiss,
+            settings=self.open_settings,
+        )
+        self.activity_notice.apply_theme(self.settings.theme)
+        self._activity_timer = QTimer(self)
+        self._activity_timer.setInterval(6000)
+        self._activity_timer.timeout.connect(self._poll_activity)
+        self._configure_detection()
         self._initialize_hotkeys()
         self._duration_timer = QTimer(self)
         self._duration_timer.timeout.connect(self._update_duration)
@@ -291,6 +356,7 @@ class CompanionWindow(QMainWindow):
         self.audio_source = QComboBox()
         self.audio_source.addItem("Microphone", "microphone")
         self.audio_source.addItem("System audio (WASAPI loopback)", "system")
+        self.audio_source.setCurrentIndex(max(0, self.audio_source.findData(self.settings.audio_source)))
         self.audio_source.currentIndexChanged.connect(self._source_changed)
         config.addWidget(field("Audio source", self.audio_source))
         self.microphone = QComboBox()
@@ -432,6 +498,94 @@ class CompanionWindow(QMainWindow):
         self.floating.set_session(self.session.state, capture_active=self.session.capture_active,
                                   can_start=self._ready_to_start())
 
+    def _configure_detection(self) -> None:
+        self._activity_timer.stop()
+        self.activity_notice.hide()
+        self.activity_policy = SuggestionPolicy(self.settings.detection_cooldown_seconds)
+        self._last_suggested_app = None
+        self._activity_absent_polls = 0
+        if not self.settings.detection_enabled or self._quitting:
+            self.activity_provider = None
+            return
+        try:
+            self.activity_provider = WindowsActivityProvider()
+        except (OSError, AttributeError):
+            self.activity_provider = None
+            self.message.setText("Local activity detection is unavailable on this Windows installation.")
+            return
+        self._activity_timer.start()
+
+    def _poll_activity(self) -> None:
+        if (self._quitting or self._detection_pending or self.activity_provider is None
+                or len(self._threads) >= 2):
+            return
+        self._detection_pending = self._run(self.activity_provider.observe, self._activity_observed,
+                                            failure=self._activity_failed)
+
+    def _activity_failed(self, _message: str) -> None:
+        self._detection_pending = False
+        self._activity_timer.stop()
+        self.activity_notice.hide()
+        self.message.setText("Local activity detection stopped because Windows activity information is unavailable.")
+
+    def _activity_observed(self, observation: Observation) -> None:
+        self._detection_pending = False
+        if self._quitting or not self.settings.detection_enabled:
+            return
+        activity = classify(observation)
+        active = self.live_worker is not None
+        suggestion = self.activity_policy.consider(
+            activity, enabled=True, meeting=self.settings.meeting_suggestions,
+            media=self.settings.media_suggestions, allowed_apps=frozenset(self.settings.detection_apps),
+            session_active=active,
+        )
+        if suggestion is not None:
+            self._notice_app = suggestion.application
+            self._last_suggested_app = suggestion.application
+            self._activity_absent_polls = 0
+            self.activity_notice.show_activity(
+                suggestion, source=self.source.currentText(), target=self.target.currentText(),
+                audio_source="System audio" if self.audio_source.currentData() == "system" else "Microphone",
+                can_start=self._ready_to_start(),
+            )
+        elif self._last_suggested_app and (not activity.suggestible or activity.application != self._last_suggested_app):
+            self._activity_absent_polls += 1
+            if self._activity_absent_polls >= 2:
+                self._last_suggested_app = None
+                self._activity_absent_polls = 0
+                if active and not self.activity_notice.isVisible():
+                    self._notice_app = None
+                    self.activity_notice.show_stop_reminder()
+        elif activity.application == self._last_suggested_app:
+            self._activity_absent_polls = 0
+
+    def _notice_dismiss(self) -> None:
+        if self._notice_app:
+            self.activity_policy.dismiss(self._notice_app)
+        self._notice_app = None
+
+    def _notice_start(self) -> None:
+        self._notice_app = None
+        if self.live_worker is not None:
+            return
+        if not self.auth.signed_in:
+            self.open_window()
+            self.message.setText("Sign in before starting interpretation.")
+            return
+        try:
+            language_code(str(self.target.currentData()))
+        except LiveClientError:
+            self.open_window()
+            self.message.setText("Select a supported target language before starting interpretation.")
+            return
+        if not self._ready_to_start():
+            self.open_window()
+            self.message.setText("Select an available audio source before starting interpretation.")
+            return
+        self.start_session()
+        if self.live_worker is not None and self.settings.floating_enabled:
+            self.show_floating()
+
     def _run(self, task: Callable[[], Any], success: Callable[[Any], None], *,
              failure: Callable[[str], None] | None = None, allow_quit: bool = False) -> bool:
         if self._quitting and not allow_quit:
@@ -508,6 +662,7 @@ class CompanionWindow(QMainWindow):
         if not self.auth.signed_in:
             return
         self._shortcut_start_armed = False
+        self.activity_notice.hide()
         self._shortcut_authorized_selection = None
         if self.live_worker is not None:
             self._pending_logout = True
@@ -652,7 +807,8 @@ class CompanionWindow(QMainWindow):
 
     def open_settings(self) -> None:
         self.open_window()
-        dialog = SettingsDialog(self.settings, signed_in=self.auth.signed_in, parent=self)
+        dialog = SettingsDialog(self.settings, signed_in=self.auth.signed_in,
+                                session_active=self.live_worker is not None, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             previous = self.settings
             proposed = dialog.value
@@ -664,8 +820,12 @@ class CompanionWindow(QMainWindow):
                     return
             self.settings = proposed
             self.settings.save(self.store)
+            self.target.setCurrentIndex(max(0, self.target.findData(self.settings.target)))
+            self.audio_source.setCurrentIndex(max(0, self.audio_source.findData(self.settings.audio_source)))
             self.application.setStyleSheet(stylesheet(self.settings.theme))
             self.floating.apply_settings(self.settings)
+            self.activity_notice.apply_theme(self.settings.theme)
+            self._configure_detection()
             if dialog.reset_position_requested or previous.caption_position != self.settings.caption_position:
                 self.floating.reset_position()
             if self.settings.floating_enabled:
@@ -686,6 +846,7 @@ class CompanionWindow(QMainWindow):
             return
         if not self._ready_to_start():
             return
+        self.activity_notice.hide()
         system = self.audio_source.currentData() == "system"
         if system:
             answer = QMessageBox.question(
@@ -848,6 +1009,8 @@ class CompanionWindow(QMainWindow):
         if self._quitting:
             return
         self._quitting = True
+        self._activity_timer.stop()
+        self.activity_notice.hide()
         self._shortcut_start_armed = False
         self._shortcut_authorized_selection = None
         if self.hotkeys is not None:

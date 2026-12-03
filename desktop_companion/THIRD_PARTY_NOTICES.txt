@@ -1,0 +1,21 @@
+TalkBuddy Desktop third-party dependency notices (build-time manifest)
+
+This application bundles third-party packages. Before public distribution,
+inspect the exact wheels in the build artifact and verify each license and any
+required source-code or notice obligations. This file is not a substitute for
+that legal review.
+
+PySide6 Essentials / shiboken6: Qt for Python; LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only, with a separate commercial option.
+  https://doc.qt.io/qtforpython-6/licenses.html
+PyAudioWPatch: Apache-2.0; https://github.com/s0d3s/PyAudioWPatch
+sounddevice: MIT; https://python-sounddevice.readthedocs.io/
+NumPy: BSD-3-Clause with bundled third-party code under additional licenses; https://numpy.org/doc/stable/license.html
+httpx: BSD-3-Clause; https://www.python-httpx.org/
+websockets: BSD-3-Clause; https://websockets.readthedocs.io/
+PyInstaller bootloader: GPLv2 with special exception; https://pyinstaller.org/en/stable/license.html
+
+Other bundled transitive packages include cffi, pycparser, certifi, anyio,
+httpcore, h11, idna, and typing_extensions. Review the exact wheel license
+files before publication; the build manifest identifies the installed versions.
+
+The remote build uploads an exact installed-distribution manifest for review.

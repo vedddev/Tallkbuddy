@@ -16,6 +16,8 @@ it('rejects external, malformed, and public login return destinations', () => {
   expect(safeReturnPath('//example.com/')).toBe('/dashboard')
   expect(safeReturnPath('https://example.com/')).toBe('/dashboard')
   expect(safeReturnPath('/\\example.com')).toBe('/dashboard')
+  expect(safeReturnPath('/history/%5cexample.com')).toBe('/dashboard')
+  expect(safeReturnPath('/history/%2f%2fexample.com')).toBe('/dashboard')
   expect(safeReturnPath('/login')).toBe('/dashboard')
   expect(safeReturnPath('/no-such-feature')).toBe('/dashboard')
 })

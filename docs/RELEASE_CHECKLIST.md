@@ -26,3 +26,37 @@
 Use a disposable account, staging database, Chromium browser, real microphone, and a tab with permitted spoken audio. Verify physical microphone permission denial and grant, actual input level, English→Hindi and English→Marathi captions and audible speech, automatic source detection, browser-tab capture, headphones/feedback suppression, pause/resume/stop, device removal, network loss/recovery, logout, 10-minute repeated phrases, summaries and Q&A accuracy, transcript/report exports, and desktop bridge routing only if separately opted in. Record browser/OS/device, provider mode, phrase count, errors, and measured p50/p95; never substitute mocked results.
 
 **Decision: NOT READY for production** until the unverified release gates are passed with evidence.
+
+## Windows desktop portable release gates (Phase 35)
+
+| Gate | Status | Evidence needed |
+| --- | --- | --- |
+| Hosted Windows build, dependency audit, extracted smoke test | NOT VERIFIED | Successful manual `Desktop portable build` workflow and reviewed artifact. |
+| ZIP checksum, download size, extracted footprint | NOT VERIFIED | Hosted artifact, SHA-256, workflow summary. |
+| License notices and unsigned executable review | NOT VERIFIED | Exact wheel licenses reviewed; SmartScreen guidance accepted. |
+| Real microphone Hindi and Marathi translation | NOT VERIFIED | Authorized Windows device and provider test. |
+| Real WASAPI system audio captions | NOT VERIFIED | Explicit endpoint consent and real playback test. |
+| Floating captions, tray, and global hotkeys | NOT VERIFIED | Manual cross-application Windows test. |
+| HTTPS/WSS production backend translation | NOT VERIFIED | Deployed backend with valid TLS and account. |
+| Device/network interruption and shutdown cleanup | NOT VERIFIED | Manual fault testing with no orphan capture. |
+| PostgreSQL migration, backup, and restore | NOT VERIFIED | Disposable staging database evidence. |
+
+Do not publish a GitHub Release or label the desktop app production-ready until these gates are resolved. See [Phase 35 instructions](PHASE_35_WINDOWS_PACKAGING.md).
+
+## Phase 36 release-candidate evidence
+
+| Gate | Status | Evidence |
+| --- | --- | --- |
+| Local PostgreSQL readiness and Alembic head | PASS | Running Windows service; `/api/health/ready` 200; `alembic current` at `20261121_03 (head)`. |
+| Local frontend and unauthenticated API/WS routing | PASS | Vite and proxy 200; `/api/auth/me` 401; unauthenticated WebSocket handshake 403. |
+| Selected WDM-KS physical microphone stream | PASS | AB13X and Realtek entries opened and stopped; no speech phrase was present. |
+| Selected WASAPI physical microphone stream | FAIL | AB13X and Realtek entries failed `-9996`/`-9997` real-stream probes. |
+| Default loopback stream and cleanup | PASS | Selected endpoint opened and stopped cleanly. |
+| Local SAPI speech into finalized loopback phrase | FAIL | Input level was present but remained above the VAD threshold, so no silence boundary or phrase occurred. |
+| Live Hindi/Marathi translation, captions, speech, and latency | NOT VERIFIED | Zero finalized real phrases reached Groq. |
+| Active desktop CPU/RAM, sustained memory, tray/hotkeys | NOT VERIFIED | Only a short offscreen idle sample and read-only detector scans were measured. |
+| Hosted Windows package and Linux disposable stack | NOT VERIFIED | Workflows prepared locally; no approved commit/push or hosted run. |
+| React Router advisory closure | FAIL | 6.30.6 retains two moderate 6.x advisories; app return-path input narrowed, dependency migration decision remains. |
+| Private staging HTTPS/WSS and backup restore | NOT VERIFIED | Plan prepared; no staging infrastructure or disposable hosted run yet. |
+
+The full evidence and manual procedure are in [Phase 36 verification](PHASE_36_RELEASE_CANDIDATE_VERIFICATION.md). Release decision remains **NOT READY**.
