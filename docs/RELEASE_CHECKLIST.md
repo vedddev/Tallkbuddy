@@ -55,8 +55,9 @@ Do not publish a GitHub Release or label the desktop app production-ready until 
 | Local SAPI speech into finalized loopback phrase | FAIL | Input level was present but remained above the VAD threshold, so no silence boundary or phrase occurred. |
 | Live Hindi/Marathi translation, captions, speech, and latency | NOT VERIFIED | Zero finalized real phrases reached Groq. |
 | Active desktop CPU/RAM, sustained memory, tray/hotkeys | NOT VERIFIED | Only a short offscreen idle sample and read-only detector scans were measured. |
-| Hosted Windows package and Linux disposable stack | NOT VERIFIED | Workflows prepared locally; no approved commit/push or hosted run. |
-| React Router advisory closure | FAIL | 6.30.6 retains two moderate 6.x advisories; app return-path input narrowed, dependency migration decision remains. |
+| Hosted Windows package and Linux disposable stack | NOT VERIFIED | Workflows prepared; neither manual hosted workflow has produced passing evidence for this release candidate. |
+| React Router production advisory closure (local) | PASS | Locked `react-router-dom` and `react-router` at 7.18.7; `npm audit --omit=dev --audit-level=high` found zero vulnerabilities locally. |
+| React Router production advisory closure (hosted CI) | NOT VERIFIED | Await a successful GitHub Actions run on the upgraded lockfile. |
 | Private staging HTTPS/WSS and backup restore | NOT VERIFIED | Plan prepared; no staging infrastructure or disposable hosted run yet. |
 
 The full evidence and manual procedure are in [Phase 36 verification](PHASE_36_RELEASE_CANDIDATE_VERIFICATION.md). Release decision remains **NOT READY**.
