@@ -2,7 +2,9 @@ const allowed = new Set(['/dashboard', '/overview', '/translate', '/microphone',
 
 /** Keep post-login navigation on an implemented, local workspace route. */
 export function safeReturnPath(value: unknown): string {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/dashboard'
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') ||
+      /[\\\u0000-\u001f\u007f]/.test(value) || /%(?:0[0-9a-f]|1[0-9a-f]|5c|7f)/i.test(value) ||
+      /%(?![0-9a-f]{2})/i.test(value)) return '/dashboard'
   try {
     const url = new URL(value, window.location.origin)
     if (url.origin !== window.location.origin) return '/dashboard'
