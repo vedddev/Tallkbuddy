@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MeetingIntelligence } from '../components/MeetingIntelligence'
 import { PageHeading } from '../components/PageHeading'
-import { Button, Card, EmptyState, ErrorMessage, LoadingState } from '../components/ui/Primitives'
+import { Button, EmptyState, ErrorMessage, LoadingState } from '../components/ui/Primitives'
+import { CustomSelect } from '../components/ui/CustomSelect'
 import { useFeatureMemory, type TemporaryTranscript } from '../contexts/FeatureMemoryContext'
 import { useUnsavedReportSafety } from '../contexts/NavigationSafetyContext'
 import { api } from '../lib/api'
@@ -101,15 +102,15 @@ export function MeetingIntelligencePage() {
   }
   const current = selected ?? transcript
   return <div className="min-w-0 space-y-5">
-    <PageHeading eyebrow="MEETING INTELLIGENCE" title="Understand the conversation" description="Choose finalized captions and explicitly request an AI-generated report or transcript-grounded answer. Transcript text is sent to the configured Groq provider." />
+    <PageHeading eyebrow="AI WORKSPACE" title="Meeting Intelligence" description="Turn finalized meeting captions into a grounded summary, action items, or answers." />
     <p className="rounded-lg bg-raised px-4 py-3 text-xs leading-5 text-muted">Each summary or Q&A request uses provider capacity and may consume quota. Long transcripts can require multiple provider calls; coverage is shown in the report. AI-generated claims should be checked against their phrase references.</p>
-    <Card className="min-w-0 space-y-3 p-4 sm:p-5">
+    <section className="min-w-0 space-y-3 rounded-xl bg-raised p-4 sm:p-5" aria-label="Transcript source">
       <h2 className="text-sm font-semibold">Transcript source</h2>
       {transcript && <div className="flex flex-wrap items-center gap-2"><Button type="button" variant={selected ? 'secondary' : 'primary'} onClick={useTransferred}>Current transferred transcript · {transcript.entries.length} phrases</Button><Button type="button" onClick={clearTemporary}>Clear temporary transcript</Button></div>}
-      {loading ? <LoadingState label="Checking saved sessions…" /> : <><label htmlFor="intelligence-saved" className="block text-xs font-medium text-muted">Previously saved session</label><select id="intelligence-saved" className="field w-full max-w-xl" value={selected?.session.id ?? ''} onChange={(event) => { if (event.target.value) void loadSaved(event.target.value); else useTransferred() }}><option value="">{transcript ? 'Use transferred transcript' : 'Choose a saved session'}</option>{sessions?.items.map((item) => <option key={item.id} value={item.id}>{item.title || 'Untitled session'} · {new Date(item.started_at).toLocaleString()}</option>)}</select><p className="text-xs text-muted">Saved sessions load oldest first, up to 300 messages and 300 KB of text. Remaining messages are explicitly counted as omitted; precise speech timing is unavailable in saved history. {historyEnabled ? '' : 'Future history saving is off; previously saved sessions remain accessible.'}</p>{sessions && sessions.total > PAGE_SIZE && <div className="flex items-center gap-2 text-xs text-muted"><Button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Previous</Button><span>{offset + 1}–{Math.min(offset + PAGE_SIZE, sessions.total)} of {sessions.total}</span><Button disabled={offset + PAGE_SIZE >= sessions.total} onClick={() => setOffset(offset + PAGE_SIZE)}>Next</Button></div>}</>}
+      {loading ? <LoadingState label="Checking saved sessions…" /> : <><CustomSelect id="intelligence-saved" label="Previously saved session" className="max-w-xl" value={selected?.session.id ?? ''} onChange={(value) => { if (value) void loadSaved(value); else useTransferred() }} options={[{ value: '', label: transcript ? 'Use transferred transcript' : 'Choose a saved session' }, ...(sessions?.items.map((item) => ({ value: item.id, label: `${item.title || 'Untitled session'} · ${new Date(item.started_at).toLocaleString()}` })) ?? [])]} /><p className="text-xs text-muted">Saved sessions load oldest first, up to 300 messages and 300 KB of text. Remaining messages are explicitly counted as omitted; precise speech timing is unavailable in saved history. {historyEnabled ? '' : 'Future history saving is off; previously saved sessions remain accessible.'}</p>{sessions && sessions.total > PAGE_SIZE && <div className="flex items-center gap-2 text-xs text-muted"><Button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Previous</Button><span>{offset + 1}–{Math.min(offset + PAGE_SIZE, sessions.total)} of {sessions.total}</span><Button disabled={offset + PAGE_SIZE >= sessions.total} onClick={() => setOffset(offset + PAGE_SIZE)}>Next</Button></div>}</>}
       {loadingSession && <LoadingState label="Loading finalized messages…" />}
       {error && <div className="space-y-2"><ErrorMessage message={error} /><Button onClick={() => setRetry((value) => value + 1)}>Retry</Button></div>}
-    </Card>
+    </section>
     {current?.entries.length ? <MeetingIntelligence key={current.session.id} session={current.session} entries={current.entries} truncated={current.truncated} onReportPresence={reportPresence} /> : <EmptyState title="No finalized transcript selected" description="Start microphone or browser-tab interpretation, then explicitly transfer its finalized captions here. Nothing is summarized automatically." action={<div className="flex flex-wrap gap-2"><Link className="btn-primary" to="/microphone">Open Microphone</Link><Link className="btn-secondary" to="/meeting">Open Live Meeting</Link></div>} />}
   </div>
 }

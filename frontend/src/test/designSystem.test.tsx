@@ -43,7 +43,7 @@ describe('design system', () => {
     render(<><Input id="email" label="Email" error="Enter a valid email" /><Select id="language" label="Language" hint="Choose a target"><option value="hi">Hindi</option></Select></>)
     expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('Email')).toHaveAttribute('aria-describedby', 'email-help')
-    expect(screen.getByLabelText('Language')).toHaveAttribute('aria-describedby', 'language-help')
+    expect(screen.getByRole('button', { name: /^Choose Language:/ })).toHaveAttribute('aria-describedby', 'language-help')
   })
 
   it('renders loading, empty, status, and error information semantically', () => {

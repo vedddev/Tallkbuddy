@@ -24,6 +24,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 build/
+build-assets/
 dist/
 .pytest_cache/
 .mypy_cache/

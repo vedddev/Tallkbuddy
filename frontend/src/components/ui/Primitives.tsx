@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { Children, isValidElement, useEffect, useId, useRef, type ButtonHTMLAttributes, type ChangeEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { AlertCircle, Inbox, LoaderCircle, X } from 'lucide-react'
+import { CustomSelect, type SelectOption } from './CustomSelect'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost'; size?: 'sm' | 'md' | 'lg'; busy?: boolean }
 
@@ -26,11 +27,10 @@ type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & { label: string; hi
 
 export function Select({ label, hint, error, id, className = '', children, ...props }: SelectProps) {
   const fieldId = id || label.toLowerCase().replace(/\W+/g, '-')
-  const helpId = `${fieldId}-help`
-  return <div className="grid gap-1.5"><label htmlFor={fieldId} className="text-sm font-medium">{label}</label>
-    <select {...props} id={fieldId} aria-invalid={Boolean(error)} aria-describedby={hint || error ? helpId : undefined} className={`field w-full ${className}`}>{children}</select>
-    {(error || hint) && <p id={helpId} className="text-xs" style={{ color: error ? 'var(--color-danger)' : 'var(--color-muted)' }}>{error || hint}</p>}
-  </div>
+  const options = Children.toArray(children).filter((child): child is React.ReactElement<{ value: string; disabled?: boolean; hidden?: boolean; children: ReactNode }> => isValidElement(child))
+    .filter((option) => !option.props.hidden)
+    .map((option): SelectOption => ({ value: String(option.props.value), label: String(option.props.children), disabled: option.props.disabled }))
+  return <CustomSelect id={fieldId} label={label} value={String(props.value ?? props.defaultValue ?? options[0]?.value ?? '')} options={options} onChange={(value) => props.onChange?.({ target: { value }, currentTarget: { value } } as ChangeEvent<HTMLSelectElement>)} disabled={props.disabled} hint={hint} error={error} className={className} />
 }
 
 export function Card({ children, className = '', ...props }: HTMLAttributes<HTMLElement>) {

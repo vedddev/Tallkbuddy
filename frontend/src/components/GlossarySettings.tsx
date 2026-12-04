@@ -3,6 +3,7 @@ import { apiLanguages } from '../lib/languageRegistry'
 import { api } from '../lib/api'
 import type { GlossaryEntry, Language, Page } from '../lib/types'
 import { Button, Card, Dialog, EmptyState, ErrorMessage, Input, LoadingState, Select } from './ui/Primitives'
+import { SwitchField } from './ui/Controls'
 
 type FormData = Pick<GlossaryEntry, 'source_term' | 'preferred_translation' | 'source_language' | 'target_language' | 'case_sensitive'>
 const blank: FormData = { source_term: '', preferred_translation: '', source_language: null, target_language: null, case_sensitive: false }
@@ -79,7 +80,7 @@ export function GlossarySettings({ dialogMode = false }: { dialogMode?: boolean 
         <option value="">Any language</option>{apiLanguages.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
       </Select>
     </div>
-    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.case_sensitive} onChange={(event) => update({ case_sensitive: event.target.checked })} className="h-4 w-4 accent-accent" />Match case exactly</label>
+    <SwitchField label="Match case exactly" checked={form.case_sensitive} onChange={(checked) => update({ case_sensitive: checked })} />
     <div className="flex flex-wrap gap-2"><Button type="submit" variant="primary" busy={saving}>{editingId ? 'Save term' : 'Add term'}</Button>{editingId && !dialogMode && <Button type="button" onClick={() => { setEditingId(null); setForm(blank) }}>Cancel edit</Button>}</div>
     {error && dialogMode && <ErrorMessage message={error} />}
   </form>

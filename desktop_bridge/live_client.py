@@ -25,6 +25,10 @@ class LiveClientError(RuntimeError):
     pass
 
 
+class SpeechUnavailable(LiveClientError):
+    """The optional server speech service is not configured for this session."""
+
+
 def server_origin(server: str) -> str:
     parsed = urlsplit(server)
     if parsed.username or parsed.password or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
@@ -89,6 +93,7 @@ class SpeechResponse:
     tts_ms: int | None
     audio_received_at_ms: float
     speech_error: str | None = None
+    detected_language: str | None = None
 
 
 def parse_speech_audio(message: dict[str, Any], expected_chunk: int, max_bytes: int = 2 * 1024 * 1024) -> bytes:
@@ -115,6 +120,7 @@ class TranslationConnection:
 
     def __init__(self, server: str, session_cookie: str, source: str, target: str,
                  *, save_history: bool = False, session_id: str | None = None,
+                 synthesize_speech: bool = True,
                  connector: Any = connect) -> None:
         self.origin = server_origin(server)
         self.source = language_code(source, allow_auto=True)
@@ -127,6 +133,7 @@ class TranslationConnection:
             except ValueError as exc:
                 raise LiveClientError("History session ID must be a UUID.") from exc
         self.save_history = save_history
+        self.synthesize_speech = synthesize_speech
         self.session_id = session_id
         self.cookie = session_cookie
         self.connector = connector
@@ -138,15 +145,17 @@ class TranslationConnection:
         try:
             self.socket = self.connector(ws_url, origin=self.origin,
                                          additional_headers={"Cookie": f"talkbuddy_session={self.cookie}"},
-                                         open_timeout=10, max_size=4 * 1024 * 1024)
+                                         open_timeout=10, close_timeout=1, max_size=4 * 1024 * 1024)
             start = {"type": "start", "target_language": self.target, "audio_format": "wav",
-                     "save_history": self.save_history, "synthesize_speech": True}
+                     "save_history": self.save_history, "synthesize_speech": self.synthesize_speech}
             if self.source != "auto":
                 start["source_language"] = self.source
             if self.session_id:
                 start["session_id"] = self.session_id
             self.socket.send(json.dumps(start))
             message = self._receive()
+            if message.get("type") == "error" and message.get("code") == "speech_unavailable":
+                raise SpeechUnavailable("Translated speech service is unavailable.")
             if message.get("type") != "ready" or message.get("target_language") != self.target:
                 raise LiveClientError("Translation socket did not become ready. Check authentication, language, and TTS configuration.")
             return self
@@ -211,19 +220,21 @@ class TranslationConnection:
                 raise LiveClientError("Translation result is incomplete.")
             result = message
         roundtrip = time.perf_counter() * 1000 - submitted
-        audio_message = self._receive()
-        if audio_message.get("type") == "speech_error" and audio_message.get("chunk_id") == expected:
-            audio = None
-            speech_error = str(audio_message.get("code", "speech_unavailable"))[:40]
-            tts_ms = None
-        else:
-            audio = parse_speech_audio(audio_message, expected)
-            speech_error = None
-            tts_ms = audio_message.get("preparation_time_ms") if isinstance(audio_message.get("preparation_time_ms"), int) else None
+        audio = None
+        speech_error = None
+        tts_ms = None
+        if self.synthesize_speech:
+            audio_message = self._receive()
+            if audio_message.get("type") == "speech_error" and audio_message.get("chunk_id") == expected:
+                speech_error = str(audio_message.get("code", "speech_unavailable"))[:40]
+            else:
+                audio = parse_speech_audio(audio_message, expected)
+                tts_ms = audio_message.get("preparation_time_ms") if isinstance(audio_message.get("preparation_time_ms"), int) else None
         self.next_chunk_id += 1
         return SpeechResponse(
             expected, result["original"], result["translated"], audio, submitted, roundtrip,
             result.get("transcription_time_ms") if isinstance(result.get("transcription_time_ms"), int) else None,
             result.get("translation_time_ms") if isinstance(result.get("translation_time_ms"), int) else None,
             tts_ms, time.perf_counter() * 1000, speech_error,
+            result.get("detected_language") if isinstance(result.get("detected_language"), str) else None,
         )

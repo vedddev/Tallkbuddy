@@ -1,0 +1,64 @@
+name: Desktop portable build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-portable:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: desktop_companion/requirements-package.txt
+      - name: Install pinned build tools and desktop runtime
+        run: |
+          python -m pip install --upgrade pip==26.3 setuptools==84.2.1
+          python -m pip install -r desktop_companion/requirements-package.txt pyinstaller==6.22.3 pytest==8.4.2 pip-audit==2.10.1
+          python -m pip check
+          python -m pip_audit
+          python -m pip freeze > "$env:RUNNER_TEMP\desktop-dependencies.txt"
+      - name: Run desktop and bridge regression tests
+        run: python -m pytest -q desktop_companion/tests desktop_bridge/tests
+      - name: Build one-directory portable application
+        run: |
+          python -m desktop_companion.build_assets
+          python -m desktop_companion.build_notices
+          python -m PyInstaller --noconfirm --clean desktop_companion/TalkBuddy.spec
+      - name: Verify and smoke-test the extracted artifact
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $PWD 'dist\TalkBuddy'
+          $registry = Join-Path $app '_internal\shared\languages.json'
+          if (-not (Test-Path -LiteralPath $registry)) { throw 'Shared language registry missing from package' }
+          & (Join-Path $app 'TalkBuddy.exe') --self-test
+          if ($LASTEXITCODE -ne 0) { throw "Packaged smoke test failed: $LASTEXITCODE" }
+          Copy-Item docs/PHASE_35_WINDOWS_PACKAGING.md (Join-Path $app 'INSTALLATION.md')
+          Copy-Item desktop_companion/RELEASE_NOTES.md (Join-Path $app 'RELEASE_NOTES.md')
+          Copy-Item (Join-Path $app '_internal\THIRD_PARTY_NOTICES.txt') (Join-Path $app 'THIRD_PARTY_NOTICES.txt')
+          $zip = Join-Path $env:RUNNER_TEMP 'TalkBuddy-Windows-portable.zip'
+          Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
+          $unpacked = Join-Path $env:RUNNER_TEMP 'TalkBuddy-extracted'
+          Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+          & (Join-Path $unpacked 'TalkBuddy\TalkBuddy.exe') --self-test
+          if ($LASTEXITCODE -ne 0) { throw "Extracted smoke test failed: $LASTEXITCODE" }
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  TalkBuddy-Windows-portable.zip" | Set-Content -Path (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') -Encoding ascii
+          $installed = (Get-ChildItem -LiteralPath $app -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          "ZIP download: $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MiB; extracted files: $([math]::Round($installed / 1MB, 1)) MiB" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: talkbuddy-windows-portable
+          path: |
+            ${{ runner.temp }}/TalkBuddy-Windows-portable.zip
+            ${{ runner.temp }}/SHA256SUMS.txt
+            ${{ runner.temp }}/desktop-dependencies.txt
+          retention-days: 14
+          if-no-files-found: error

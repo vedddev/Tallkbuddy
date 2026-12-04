@@ -9,7 +9,7 @@ import pytest
 
 from desktop_bridge.audio_devices import AudioDevice, DeviceError
 from desktop_bridge.live_client import (
-    LiveClientError, TranslationConnection, login, parse_speech_audio, server_origin,
+    LiveClientError, SpeechUnavailable, TranslationConnection, login, parse_speech_audio, server_origin,
 )
 from desktop_bridge.live_translate import select_live_devices
 from desktop_bridge.microphone import encode_phrase
@@ -97,6 +97,30 @@ def test_socket_handshake_phrase_order_audio_and_cleanup() -> None:
                                         "save_history": False, "synthesize_speech": True}
     assert fake.sent[1] == phrase.wav_bytes
     assert json.loads(fake.sent[-1]) == {"type": "stop"}
+    assert fake.closed
+
+
+def test_captions_only_socket_does_not_wait_for_audio_and_keeps_detected_language() -> None:
+    fake = Socket([
+        {"type": "ready", "target_language": "mr"},
+        {"type": "result", "chunk_id": 1, "original": "Hello", "translated": "Namaskar",
+         "detected_language": "en"},
+    ])
+    phrase = encode_phrase(np.ones(1600, dtype=np.float32) * 0.1, 16000, 10)
+    with TranslationConnection("http://localhost:8000", "secret", "auto", "mr",
+                               synthesize_speech=False, connector=lambda *a, **kw: fake) as connection:
+        result = connection.translate(phrase)
+    assert result.original == "Hello" and result.detected_language == "en"
+    assert result.wav_bytes is None and result.speech_error is None
+    assert json.loads(fake.sent[0])["synthesize_speech"] is False
+
+
+def test_socket_reports_optional_speech_service_unavailable() -> None:
+    fake = Socket([{"type": "error", "code": "speech_unavailable"}])
+    with pytest.raises(SpeechUnavailable):
+        with TranslationConnection("http://localhost:8000", "secret", "auto", "hi",
+                                   connector=lambda *a, **kw: fake):
+            pass
     assert fake.closed
 
 

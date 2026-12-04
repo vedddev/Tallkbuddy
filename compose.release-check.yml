@@ -1,0 +1,9 @@
+# Development-mode HTTP override for an isolated CI-only stack.
+# Never use this file for a public deployment.
+services:
+  backend:
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://talkbuddy:ci-disposable-only@db:5432/talkbuddy
+      GROQ_API_KEY: ci-not-a-real-provider-key
+      CORS_ORIGINS: '["http://127.0.0.1:8080"]'

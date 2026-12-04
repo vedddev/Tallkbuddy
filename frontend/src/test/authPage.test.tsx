@@ -9,10 +9,11 @@ vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({ user: null, login, register }),
 }))
 
-function renderAuth(path: '/login' | '/register') {
-  return render(<ThemeProvider><MemoryRouter initialEntries={[path]}><Routes>
+function renderAuth(path: '/login' | '/register', from?: string) {
+  return render(<ThemeProvider><MemoryRouter initialEntries={[from ? { pathname: path, state: { from } } : path]}><Routes>
     <Route path="/login" element={<AuthPage mode="login" />} />
     <Route path="/register" element={<AuthPage mode="register" />} />
+    <Route path="/dashboard" element={<h1>Protected dashboard</h1>} />
   </Routes></MemoryRouter></ThemeProvider>)
 }
 
@@ -61,5 +62,15 @@ describe('authentication pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Incorrect email or password.'))
     expect(screen.getByRole('heading', { name: 'Good to have you back.' })).toBeInTheDocument()
+  })
+
+  it('sends an unsafe post-login destination to the local dashboard', async () => {
+    login.mockResolvedValue(undefined)
+    renderAuth('/login', '//untrusted.example/redirect')
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'taylor@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'sample-password' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'Protected dashboard' })).toBeInTheDocument()
+    expect(login).toHaveBeenCalledTimes(1)
   })
 })

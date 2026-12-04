@@ -120,7 +120,7 @@ export function unpackAudioBlock(value: unknown): CapturedAudioBlock | null {
 
 export interface AudioCapture { stop: () => Promise<void>; abort: () => Promise<void> }
 
-export async function startAudioCapture(onChunk: (wav: ArrayBuffer) => void): Promise<AudioCapture> {
+export async function startAudioCapture(onChunk: (wav: ArrayBuffer) => void, onOverflow?: () => void): Promise<AudioCapture> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access requires a secure browser context.')
   let stream: MediaStream | null = null
   let context: AudioContext | null = null
@@ -159,7 +159,9 @@ export async function startAudioCapture(onChunk: (wav: ArrayBuffer) => void): Pr
     }
     node.port.onmessage = (event: MessageEvent<unknown>) => {
       if (stopped) return
-      const block = unpackAudioBlock(event.data)?.samples
+      const packet = unpackAudioBlock(event.data)
+      if (packet && packet.droppedSamples > 0) onOverflow?.()
+      const block = packet?.samples
       node?.port.postMessage?.('ack')
       if (!block?.length) return
       samples.push(block)
