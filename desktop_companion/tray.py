@@ -69,4 +69,3 @@ class CompanionTray(QSystemTrayIcon):
                  else "#F59E0B" if state in {SessionState.CONNECTING, SessionState.PAUSED, SessionState.STOPPING}
                  else "#8B5CF6")
         self.setIcon(app_icon(color))
-

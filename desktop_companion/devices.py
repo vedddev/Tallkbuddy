@@ -48,4 +48,3 @@ def discover_devices(enumerator: Callable[[], Sequence[AudioDevice]] = list_devi
 def device_label(device: AudioDevice, *, default: bool = False) -> str:
     kind = "Virtual cable" if device.cable_input or device.cable_output else "Microphone" if device.input_channels and not device.output_channels else "Playback"
     return f"{device.name} · {kind}{' · Default' if default else ''} · {device.host_api} · {device.default_samplerate} Hz · #{device.index}"
-

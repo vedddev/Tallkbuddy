@@ -24,4 +24,3 @@ class TaskThread(QThread):
             self.failed.emit(str(exc))
         except Exception:
             self.failed.emit("Operation failed. Check backend availability and device settings.")
-

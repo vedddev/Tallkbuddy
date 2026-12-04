@@ -65,4 +65,3 @@ class ToggleSwitch(QCheckBox):
             painter.setPen(QColor("#A78BFA"))
             painter.drawRoundedRect(self.rect().adjusted(0, 1, -1, -2), 6, 6)
         painter.end()
-

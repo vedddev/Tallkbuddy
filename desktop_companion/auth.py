@@ -77,4 +77,3 @@ class DesktopAuth:
         finally:
             client.cookies.clear()
             client.close()
-

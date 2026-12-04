@@ -17,4 +17,3 @@ class BackendConnectionFactory:
         # History stays off until consent-aware owned session creation is implemented.
         return TranslationConnection(value.server, cookie, value.source, value.target,
                                      save_history=False, synthesize_speech=synthesize_speech)
-

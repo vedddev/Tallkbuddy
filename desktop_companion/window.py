@@ -1044,4 +1044,3 @@ class CompanionWindow(QMainWindow):
             return
         self.request_quit()
         event.ignore()
-

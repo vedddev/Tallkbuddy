@@ -29,4 +29,3 @@ def main(argv: list[str] | None = None) -> int:
     window = CompanionWindow(application)
     window.show()
     return application.exec()
-

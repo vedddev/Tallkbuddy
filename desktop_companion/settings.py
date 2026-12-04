@@ -124,4 +124,3 @@ class CompanionSettings:
                 store.setValue(key, getattr(value, key))
         for index, name in enumerate(ACTION_NAMES):
             store.setValue(f"shortcut_{name}", value.shortcuts[index])
-

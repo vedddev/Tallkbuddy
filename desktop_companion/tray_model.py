@@ -24,4 +24,3 @@ def tray_actions(state: SessionState, *, live_supported: bool = False) -> TrayAc
         pause=live_supported and state in {SessionState.LISTENING, SessionState.PROCESSING},
         resume=live_supported and state == SessionState.PAUSED,
     )
-

@@ -163,4 +163,3 @@ def test_auth_rejects_missing_cookie_and_never_persists_credentials() -> None:
     assert not auth.signed_in and client.is_closed
     with pytest.raises(LiveClientError, match="HTTPS"):
         auth.sign_in("http://remote.example", "person@example.com", "test-only-password")
-

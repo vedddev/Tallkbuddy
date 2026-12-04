@@ -97,4 +97,3 @@ class SessionController:
         with self._lock:
             self._capture_active = False
             self._state = SessionState.ERROR
-

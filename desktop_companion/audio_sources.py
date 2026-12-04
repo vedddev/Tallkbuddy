@@ -37,4 +37,3 @@ class MicrophoneSource:
             raise DeviceError("Selected microphone changed or disconnected. Refresh devices and choose it again.")
         return self._capture(self.device, on_phrase, stop_event=stop_event, pause_event=pause_event,
                              on_ready=on_ready, on_level=on_level, report=lambda _: None)
-
