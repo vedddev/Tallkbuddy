@@ -180,9 +180,9 @@ class TranslationConnection:
                 pass
             self.socket = None
 
-    def _receive(self) -> dict[str, Any]:
+    def _receive(self, timeout: float = 145) -> dict[str, Any]:
         try:
-            raw = self.socket.recv(timeout=145)
+            raw = self.socket.recv(timeout=timeout)
             if not isinstance(raw, str):
                 raise LiveClientError("Unexpected binary server message.")
             message = json.loads(raw)
@@ -195,6 +195,17 @@ class TranslationConnection:
             raise
         except Exception as exc:
             raise LiveClientError("Translation socket disconnected or timed out.") from exc
+
+    def heartbeat(self) -> None:
+        """Keep an authenticated idle capture session open without sending audio."""
+        if self.socket is None:
+            raise LiveClientError("Translation socket is closed.")
+        try:
+            self.socket.send(json.dumps({"type": "ping"}))
+        except Exception as exc:
+            raise LiveClientError("Translation socket disconnected.") from exc
+        if self._receive(timeout=10).get("type") != "pong":
+            raise LiveClientError("Translation heartbeat failed. Reconnect before sending audio.")
 
     def translate(self, phrase: CapturedPhrase) -> SpeechResponse:
         if self.socket is None:

@@ -50,6 +50,8 @@ from app.ws.protocol import (
     InterimCaptionMessage,
     InterimErrorMessage,
     ProcessingMessage,
+    PingMessage,
+    PongMessage,
     ReadyMessage,
     ResultMessage,
     SpeechAudioMessage,
@@ -562,6 +564,20 @@ async def translate_websocket(
                         await _cancel_interim(interim_task)
                         await _close(websocket, 1000)
                         return
+                    if payload.get("type") == "ping":
+                        try:
+                            PingMessage.model_validate(payload)
+                        except ValidationError:
+                            if not await _error(websocket, "invalid_message", "Invalid ping message", True):
+                                return
+                            continue
+                        if start is None:
+                            if not await _error(websocket, "invalid_state", "Start the session before pinging", True):
+                                return
+                            continue
+                        if not await _send(websocket, PongMessage()):
+                            return
+                        continue
                     if payload.get("type") == "start":
                         if start is not None:
                             if not await _error(websocket, "invalid_state", "Already started", True):

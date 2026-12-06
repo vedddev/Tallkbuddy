@@ -27,7 +27,7 @@ class CaptureError(RuntimeError):
 class CaptureConfig:
     silence_seconds: float = 0.7
     min_speech_seconds: float = 0.6
-    max_phrase_seconds: float = 12.0
+    max_phrase_seconds: float = 10.0
     onset_seconds: float = 0.12
     preroll_seconds: float = 0.25
     trailing_seconds: float = 0.15
@@ -128,14 +128,14 @@ class PhraseSegmenter:
             self.trailing_samples += data.size
         if self.trailing_samples >= self.rate * self.config.silence_seconds:
             return self._finish(now_ms)
+        if (self.segment_samples >= self.rate * self.config.max_phrase_seconds * 0.8
+                and self.trailing_samples >= self.rate * 0.18):
+            return self._finish(now_ms)
         if self.segment_samples >= self.rate * self.config.max_phrase_seconds:
-            if self.trailing_samples >= self.rate * 0.18:
-                return self._finish(now_ms)
-            self.dropped_long_phrases += 1
-            self.reset()
+            return self._finish(now_ms, continue_active=True)
         return None
 
-    def _finish(self, now_ms: float | None) -> CapturedPhrase | None:
+    def _finish(self, now_ms: float | None, *, continue_active: bool = False) -> CapturedPhrase | None:
         if self.voiced_samples < self.rate * self.config.min_speech_seconds:
             self.reset()
             return None
@@ -143,7 +143,10 @@ class PhraseSegmenter:
         keep = self.segment_samples - self.trailing_samples + min(self.trailing_samples, int(self.rate * self.config.trailing_seconds))
         samples = np.concatenate(self.segment)[:keep]
         self.reset()
-        return encode_phrase(samples, self.rate, speech_end, self.config.output_rate)
+        phrase = encode_phrase(samples, self.rate, speech_end, self.config.output_rate)
+        if continue_active:
+            self.active = True
+        return phrase
 
 
 @dataclass(frozen=True)

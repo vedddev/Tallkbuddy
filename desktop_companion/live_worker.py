@@ -133,6 +133,9 @@ class LiveWorker(QThread):
                 try:
                     phrase = self._queue.get(timeout=0.1)
                 except Empty:
+                    if time.monotonic() - last_exchange >= 20:
+                        connection.heartbeat()
+                        last_exchange = time.monotonic()
                     continue
                 if self.stop_event.is_set():
                     break

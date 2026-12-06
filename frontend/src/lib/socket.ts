@@ -27,6 +27,7 @@ export function socketUrl(base = apiBase): string {
 }
 
 export class TranslationSocket {
+  private heartbeatTimer: number | null = null
   private socket: WebSocket | null = null
   private inflight = false
   private queued: { wav: ArrayBuffer; capture?: CaptureTiming }[] = []
@@ -44,6 +45,19 @@ export class TranslationSocket {
   usedSpeechFallback(): boolean { return this.speechFallbackUsed }
   interimAvailable(): boolean { return this.interimEnabled }
   private reportQueue(): void { this.callbacks.onQueueChange?.(this.queueDepth()) }
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer !== null) window.clearInterval(this.heartbeatTimer)
+    this.heartbeatTimer = null
+  }
+  private startHeartbeat(socket: WebSocket): void {
+    this.stopHeartbeat()
+    this.heartbeatTimer = window.setInterval(() => {
+      if (this.socket !== socket || socket.readyState !== WebSocket.OPEN) { this.stopHeartbeat(); return }
+      if (socket.bufferedAmount > 512_000) return
+      try { socket.send(JSON.stringify({ type: 'ping' })) }
+      catch { socket.close() }
+    }, 20_000)
+  }
 
   async connect(config: SocketConfig): Promise<void> {
     this.close()
@@ -92,8 +106,9 @@ export class TranslationSocket {
         }
         if (message.type === 'ready') {
           this.interimEnabled = Boolean(config.interim_captions && message.interim_captions)
-          if (!settled) { settled = true; window.clearTimeout(timeout); resolve() }
+          if (!settled) { settled = true; window.clearTimeout(timeout); this.startHeartbeat(socket); resolve() }
         }
+        if (message.type === 'pong') return
         if (message.type === 'interim_caption' || message.type === 'interim_error') {
           if (message.type === 'interim_caption' && this.interimInFlight?.phraseId === message.phrase_id && this.interimInFlight.revision === message.revision) {
             const start = this.interimInFlight.speechStartAtMs
@@ -126,6 +141,7 @@ export class TranslationSocket {
         fail(event.code === 1008 ? 'Your session expired or is no longer authorized. Sign in again.' : 'Translation connection closed before it was ready.')
         const isCurrent = this.socket === socket
         if (!isCurrent) return
+        this.stopHeartbeat()
         this.inflight = false
         this.inFlightTiming = null
         this.interimInFlight = null
@@ -208,6 +224,7 @@ export class TranslationSocket {
 
   close(): void {
     this.intentionalClose = true
+    this.stopHeartbeat()
     this.interimEnabled = false
     this.socket?.close()
     this.socket = null

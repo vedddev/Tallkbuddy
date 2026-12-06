@@ -70,6 +70,20 @@ class Socket:
         self.closed = True
 
 
+def test_idle_heartbeat_sends_no_audio_and_checks_reply() -> None:
+    fake = Socket([{"type": "ready", "target_language": "hi"}, {"type": "pong"}])
+    with TranslationConnection("http://localhost:8000", "secret", "auto", "hi",
+                               synthesize_speech=False, connector=lambda *a, **kw: fake) as connection:
+        connection.heartbeat()
+        assert json.loads(fake.sent[-1]) == {"type": "ping"}
+        assert connection.next_chunk_id == 1
+    failed = Socket([{"type": "ready", "target_language": "hi"}, {"type": "error", "code": "invalid_message"}])
+    with TranslationConnection("http://localhost:8000", "secret", "auto", "hi",
+                               synthesize_speech=False, connector=lambda *a, **kw: failed) as connection:
+        with pytest.raises(LiveClientError, match="heartbeat failed"):
+            connection.heartbeat()
+
+
 def test_socket_handshake_phrase_order_audio_and_cleanup() -> None:
     fake = Socket([
         {"type": "ready", "target_language": "hi"},

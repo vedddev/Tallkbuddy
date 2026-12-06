@@ -37,6 +37,15 @@ class StopMessage(BaseModel):
     type: Literal["stop"]
 
 
+class PingMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["ping"]
+
+
+class PongMessage(BaseModel):
+    type: Literal["pong"] = "pong"
+
+
 class ChunkMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -112,6 +112,9 @@ def run_live(mic: AudioDevice, output: AudioDevice, source: str, target: str, se
                 try:
                     phrase = pending.get(timeout=0.1)
                 except Empty:
+                    if time.perf_counter() - last_exchange >= 20:
+                        connection.heartbeat()
+                        last_exchange = time.perf_counter()
                     continue
                 try:
                     if time.perf_counter() - last_exchange >= 45:

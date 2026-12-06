@@ -3,9 +3,9 @@
 from dataclasses import dataclass
 
 
-ACTION_NAMES = ("toggle_session", "pause_resume", "toggle_captions", "open_window", "emergency_stop")
+ACTION_NAMES = ("toggle_session", "pause_resume", "toggle_captions", "open_window", "emergency_stop", "toggle_widget")
 DEFAULT_SHORTCUTS = (
-    "Ctrl+Shift+Space", "Ctrl+Shift+P", "Ctrl+Shift+T", "Ctrl+Shift+B", "Ctrl+Shift+X",
+    "Ctrl+Shift+Space", "Ctrl+Shift+P", "Ctrl+Shift+T", "Ctrl+Shift+B", "Ctrl+Shift+X", "Ctrl+Shift+E",
 )
 MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
@@ -52,7 +52,7 @@ def parse_shortcut(value: str) -> HotkeySpec:
 
 def validate_shortcuts(values: tuple[str, ...]) -> tuple[HotkeySpec, ...]:
     if len(values) != len(ACTION_NAMES):
-        raise HotkeyError("Configure exactly five desktop shortcuts.")
+        raise HotkeyError(f"Configure exactly {len(ACTION_NAMES)} desktop shortcuts.")
     parsed = tuple(parse_shortcut(item) for item in values)
     if len({(item.modifiers, item.virtual_key) for item in parsed}) != len(parsed):
         raise HotkeyError("Two actions cannot use the same global shortcut.")
