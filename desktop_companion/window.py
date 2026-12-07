@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt, QSettings, QTimer, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+    QInputDialog, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
     QDoubleSpinBox, QScrollArea, QSpinBox, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
@@ -695,18 +695,23 @@ class CompanionWindow(QMainWindow):
         self._update_auth_display()
         self._start_web_control()
 
-    def connect_from_website(self, server: str, code: str) -> None:
-        """Run one-time account exchange off the GUI thread; remain in the tray."""
+    def connect_from_website(self, server: str) -> None:
+        """Prompt for browser-displayed code; no credential enters the protocol URI."""
         if self.auth.signed_in or self._quitting:
             return
         self.settings = replace(self.settings, server=server).validated()
+        code, accepted = QInputDialog.getText(self, "Connect TalkBuddy Desktop",
+            f"Website backend: {server}\nOnly continue if this matches your TalkBuddy website.\n"
+            "Paste the one-time code shown there:")
+        if not accepted or not code.strip():
+            return
         self.message.setText("Connecting TalkBuddy Desktop to your website account…")
 
         def failed(message: str) -> None:
             self.open_window()
             self._operation_failed(message)
 
-        if not self._run(lambda: self.auth.sign_in_with_code(server, code), self._signed_in,
+        if not self._run(lambda: self.auth.sign_in_with_code(server, code.strip()), self._signed_in,
                          failure=failed):
             failed("Desktop is busy. Try Connect again.")
 

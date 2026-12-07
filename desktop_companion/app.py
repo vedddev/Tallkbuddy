@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print("TalkBuddy Desktop browser launch is registered for this Windows account.")
         return 0
-    connect: tuple[str, str] | None = None
+    connect: str | None = None
     if len(args) == 2 and args[0] == "--connect":
         try:
             from desktop_companion.launch import parse_connect_uri
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Desktop package check passed: shared languages, Qt platform, and WASAPI support.")
         return 0
     try:
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication, QSystemTrayIcon
         from desktop_companion.window import CompanionWindow
     except ImportError:
         print("PySide6 Essentials is not installed. See docs/PHASE_31_DESKTOP_COMPANION.md.", file=sys.stderr)
@@ -49,7 +49,9 @@ def main(argv: list[str] | None = None) -> int:
     application.setQuitOnLastWindowClosed(False)
     window = CompanionWindow(application)
     if connect is not None:
-        window.connect_from_website(*connect)
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            window.show()  # Never leave a connected helper with no visible controls.
+        window.connect_from_website(connect)
     else:
         window.show()
     return application.exec()

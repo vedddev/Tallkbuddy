@@ -1,31 +1,29 @@
 """Opt-in Windows URL protocol registration and strict launch URI validation."""
 
 import os
-import re
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from desktop_bridge.live_client import server_origin
+from desktop_bridge.live_client import LiveClientError, server_origin
 
 
 SCHEME = "talkbuddy"
-CODE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 
 
-def parse_connect_uri(value: str) -> tuple[str, str]:
+def parse_connect_uri(value: str) -> str:
     if len(value) > 1024:
         raise ValueError("Desktop launch request is too long.")
     parsed = urlsplit(value)
     if parsed.scheme != SCHEME or parsed.netloc != "connect" or parsed.path not in ("", "/") or parsed.fragment:
         raise ValueError("Invalid TalkBuddy Desktop launch request.")
     fields = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True)
-    if set(fields) != {"code", "server"} or any(len(items) != 1 for items in fields.values()):
+    if set(fields) != {"server"} or any(len(items) != 1 for items in fields.values()):
         raise ValueError("Invalid TalkBuddy Desktop launch parameters.")
-    code = fields["code"][0]
-    if not CODE_PATTERN.fullmatch(code):
-        raise ValueError("Invalid desktop authorization code.")
-    return server_origin(fields["server"][0]), code
+    try:
+        return server_origin(fields["server"][0])
+    except LiveClientError as exc:
+        raise ValueError("Invalid TalkBuddy Desktop backend origin.") from exc
 
 
 def protocol_command() -> str:
