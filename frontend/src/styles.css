@@ -85,6 +85,7 @@
   .btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled) { transform: scale(.985); }
   .icon-btn { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg transition-colors duration-150; color: var(--color-muted); }
   .icon-btn:hover:not(:disabled) { color: var(--color-text); background: var(--color-surface-raised); }
+  .landing-theme-toggle .icon-btn { width: 40px; height: 40px; border-radius: var(--radius-control); }
   .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[.15em]; color: var(--color-primary); }
   .alert-error { @apply rounded-lg border p-4 text-sm; border-color: var(--color-danger); background: var(--color-danger-surface); color: var(--color-danger); }
   .ui-tooltip { @apply pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-max max-w-56 -translate-x-1/2 rounded-md border px-2.5 py-1.5 text-xs opacity-0 transition-opacity duration-150; border-color: var(--color-border); background: var(--color-surface-raised); color: var(--color-text); }

@@ -59,6 +59,59 @@ def test_native_shell_is_idle_and_scrollable(native_window):
     assert not native_window._activity_timer.isActive()
 
 
+def test_floating_selection_sync_and_recording_indicator_without_tray(native_window, monkeypatch):
+    target = native_window.target.findData("mr")
+    assert target >= 0
+    native_window.target.setCurrentIndex(target)
+    assert native_window.floating.target_select.currentData() == "mr"
+    native_window.floating.source_select.setCurrentIndex(
+        native_window.floating.source_select.findData("system"))
+    assert native_window.audio_source.currentData() == "system"
+    native_window.session.start(authenticated=True, microphone_selected=True)
+    native_window.session.capture_started()
+    native_window.floating.set_session(SessionState.LISTENING, capture_active=True, can_start=False)
+    monkeypatch.setattr(native_window.tray, "isVisible", lambda: False)
+    assert native_window.floating.isVisible()
+    native_window._shortcut_toggle_widget()
+    assert native_window.floating.isVisible()
+    assert "recording indicator" in native_window.message.text()
+    native_window.session.stopped()
+
+
+def test_website_start_request_needs_native_consent_and_never_duplicates(native_window, monkeypatch):
+    class Control:
+        def __init__(self): self.acked = []
+        def acknowledge(self, command_id): self.acked.append(command_id)
+        def update_status(self, *_args): pass
+        def request_stop(self): pass
+        def wait(self, _milliseconds): return True
+    class Auth:
+        signed_in = True
+        def sign_out(self): self.signed_in = False
+    native_window.auth = Auth()
+    microphone = AudioDevice(4, "Physical microphone", 1, 0, 48000)
+    native_window.devices = DeviceSnapshot((microphone,), (), 4, None)
+    native_window.microphone.addItem("Physical microphone", 4)
+    native_window.microphone.setCurrentIndex(native_window.microphone.findData(4))
+    control = Control()
+    native_window.web_control = control
+    prompts = []
+    def decline(*_args):
+        prompts.append(True)
+        return window_module.QMessageBox.StandardButton.No
+    monkeypatch.setattr(window_module.QMessageBox, "question", decline)
+    native_window._web_command({"id": "request-a", "action": "start", "source": "microphone", "target": "hi"})
+    assert prompts == [True]
+    assert native_window.live_worker is None
+    assert control.acked == ["request-a"]
+    native_window.live_worker = object()
+    native_window._web_command({"id": "request-b", "action": "start", "source": "microphone", "target": "hi"})
+    assert prompts == [True]
+    assert control.acked == ["request-a", "request-b"]
+    native_window.live_worker = None
+    native_window.web_control = None
+
+
 def test_activity_suggestion_requires_explicit_start_and_auth(native_window):
     from dataclasses import replace
     native_window.settings = replace(native_window.settings, detection_enabled=True)

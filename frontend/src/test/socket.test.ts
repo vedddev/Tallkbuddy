@@ -23,6 +23,27 @@ class FakeWebSocket {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('translation socket protocol', () => {
+  it('sends authenticated idle heartbeats without audio and stops them on close', async () => {
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    vi.useFakeTimers()
+    try {
+      const onMessage = vi.fn()
+      const socket = new TranslationSocket({ onMessage, onClose: vi.fn(), onDrop: vi.fn() })
+      const connected = socket.connect({ source_language: 'auto', target_language: 'hi', save_history: false })
+      const transport = FakeWebSocket.instance
+      transport.open()
+      transport.receive({ type: 'ready', target_language: 'hi', source_language: null, audio_format: 'wav' })
+      await connected
+      vi.advanceTimersByTime(20_000)
+      expect(JSON.parse(transport.sent.at(-1) as string)).toEqual({ type: 'ping' })
+      transport.receive({ type: 'pong' })
+      expect(onMessage).toHaveBeenCalledTimes(1) // ready only
+      socket.close()
+      const sent = transport.sent.length
+      vi.advanceTimersByTime(40_000)
+      expect(transport.sent).toHaveLength(sent)
+    } finally { vi.useRealTimers() }
+  })
   it('keeps interim WAVs best-effort, separate from the final queue, and disabled on old servers', async () => {
     vi.stubGlobal('WebSocket', FakeWebSocket)
     const onMessage = vi.fn()

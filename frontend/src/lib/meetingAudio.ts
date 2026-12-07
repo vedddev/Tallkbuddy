@@ -17,7 +17,7 @@ export interface VadOptions {
 
 export const DEFAULT_VAD_OPTIONS: Readonly<VadOptions> = Object.freeze({
   onsetMs: 120, minimumSpeechMs: 600, endingSilenceMs: 700,
-  maximumPhraseMs: 12_000, prerollMs: 250, trailingPaddingMs: 150,
+  maximumPhraseMs: 10_000, prerollMs: 250, trailingPaddingMs: 150,
 })
 
 function vadOptions(overrides: Partial<VadOptions>): VadOptions {
@@ -49,7 +49,7 @@ export class PhraseSegmenter {
   constructor(
     private sampleRate: number,
     private onPhrase: (samples: Float32Array, timing: CaptureTiming) => void,
-    private onDrop: () => void = () => undefined,
+    _onDrop: () => void = () => undefined,
     options: Partial<VadOptions> = {},
     private onInterim?: (samples: Float32Array, phraseId: string, revision: number, speechStartAtMs?: number | null) => boolean,
     private interimIntervalMs = 1800,
@@ -108,10 +108,13 @@ export class PhraseSegmenter {
     }
     if (this.trailingSilence >= this.sampleRate * this.options.endingSilenceMs / 1000) {
       this.finish()
+    } else if (this.segmentSamples >= this.sampleRate * this.options.maximumPhraseMs * 0.8 / 1000 &&
+               this.trailingSilence >= this.sampleRate * 0.18) {
+      // A short pause near the cap is a better boundary than a forced split.
+      this.finish()
     } else if (this.segmentSamples >= this.sampleRate * this.options.maximumPhraseMs / 1000) {
-      // A long uninterrupted utterance has no safe phrase boundary.
-      if (this.trailingSilence >= this.sampleRate * 0.18) this.finish()
-      else { this.onDrop(); this.reset() }
+      // Keep every sample and continue immediately; no new onset or audio overlap.
+      this.finish(true)
     }
   }
 
@@ -133,7 +136,7 @@ export class PhraseSegmenter {
 
   hasActivePhrase(): boolean { return this.active }
 
-  private finish(): void {
+  private finish(continueActive = false): void {
     if (this.voicedSamples < this.sampleRate * this.options.minimumSpeechMs / 1000) { this.reset(); return }
     // The phrase boundary is detected after trailing silence. Estimate the
     // speech end on this browser's monotonic clock without changing VAD.
@@ -151,6 +154,11 @@ export class PhraseSegmenter {
     }
     this.reset()
     this.onPhrase(joined, { speechEndAtMs, speechStartAtMs, captureDurationMs: joined.length / this.sampleRate * 1000, phraseId: phraseId ?? undefined })
+    if (continueActive) {
+      this.active = true
+      this.activePhraseId = crypto.randomUUID()
+      this.speechStartAtMs = speechEndAtMs
+    }
   }
 }
 

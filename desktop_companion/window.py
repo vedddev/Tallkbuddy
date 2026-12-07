@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt, QSettings, QTimer, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+    QInputDialog, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
     QDoubleSpinBox, QScrollArea, QSpinBox, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
@@ -34,6 +34,7 @@ from desktop_companion.session import SessionController, SessionState, SessionTr
 from desktop_companion.settings import CompanionSettings
 from desktop_companion.theme import ToggleSwitch, stylesheet
 from desktop_companion.tray import CompanionTray, app_icon
+from desktop_companion.web_control import DesktopWebControl
 from desktop_companion.workers import TaskThread
 
 
@@ -145,7 +146,7 @@ class SettingsDialog(QDialog):
         self.shortcuts_enabled = ToggleSwitch("Enable global shortcuts")
         self.shortcuts_enabled.setChecked(value.shortcuts_enabled)
         layout.addWidget(self.shortcuts_enabled)
-        labels = ("Start / stop", "Pause / resume", "Show / hide captions", "Open TalkBuddy", "Emergency stop")
+        labels = ("Start / stop", "Pause / resume", "Expand / collapse captions", "Open TalkBuddy", "Emergency stop", "Show / hide widget")
         self.shortcut_inputs: list[QLineEdit] = []
         for label, shortcut in zip(labels, value.shortcuts):
             entry = QLineEdit(shortcut)
@@ -255,6 +256,7 @@ class CompanionWindow(QMainWindow):
         self._shortcut_start_armed = False
         self._shortcut_authorized_selection: tuple[Any, ...] | None = None
         self.hotkeys: HotkeyManager | None = None
+        self.web_control: DesktopWebControl | None = None
         self.setWindowIcon(app_icon())
         self.setWindowTitle("TalkBuddy Desktop")
         self.resize(560, 730)
@@ -271,7 +273,13 @@ class CompanionWindow(QMainWindow):
             self.settings, start=self.start_session, pause_resume=self.toggle_pause,
             stop=self.stop_session, open_main=self.open_window, copy=self.copy_captions,
             clear=self.clear_captions, moved=self._floating_moved,
+            open_settings=self.open_settings, source_changed=self._floating_source_changed,
+            target_changed=self._floating_target_changed,
         )
+        self.floating.set_languages(
+            [(self.target.itemText(index), str(self.target.itemData(index)))
+             for index in range(self.target.count())],
+            str(self.audio_source.currentData()), str(self.target.currentData()))
         if self.settings.floating_enabled:
             self.floating.show()
         self.activity_policy = SuggestionPolicy(self.settings.detection_cooldown_seconds)
@@ -456,6 +464,7 @@ class CompanionWindow(QMainWindow):
                 "toggle_captions": self._shortcut_toggle_captions,
                 "open_window": self.open_window,
                 "emergency_stop": self.stop_session,
+                "toggle_widget": self._shortcut_toggle_widget,
             })
             self.application.installNativeEventFilter(self.hotkeys)
             self.hotkeys.apply(self.settings.shortcuts_enabled, self.settings.shortcuts)
@@ -473,6 +482,17 @@ class CompanionWindow(QMainWindow):
     def _shortcut_toggle_captions(self) -> None:
         if self.settings.floating_enabled:
             self.floating.toggle_captions()
+
+    def _shortcut_toggle_widget(self) -> None:
+        if not self.settings.floating_enabled:
+            return
+        if self.floating.isVisible():
+            if self.session.capture_active and not self.tray.isVisible():
+                self.message.setText("Keep the floating recording indicator visible while the system tray is unavailable.")
+                return
+            self.floating.hide()  # The tray still indicates an active capture session.
+        else:
+            self.show_floating()
 
     def toggle_pause(self) -> None:
         if self.session.state == SessionState.PAUSED:
@@ -492,11 +512,27 @@ class CompanionWindow(QMainWindow):
         self.settings = replace(self.settings, widget_x=x, widget_y=y)
         self.settings.save(self.store)
 
+    def _floating_source_changed(self, value: str) -> None:
+        if self.live_worker is None:
+            index = self.audio_source.findData(value)
+            if index >= 0:
+                self.audio_source.setCurrentIndex(index)
+
+    def _floating_target_changed(self, value: str) -> None:
+        if self.live_worker is None:
+            index = self.target.findData(value)
+            if index >= 0:
+                self.target.setCurrentIndex(index)
+
     def _sync_floating(self) -> None:
         if not hasattr(self, "floating"):
             return
         self.floating.set_session(self.session.state, capture_active=self.session.capture_active,
                                   can_start=self._ready_to_start())
+        self.floating.set_languages(
+            [(self.target.itemText(index), str(self.target.itemData(index)))
+             for index in range(self.target.count())],
+            str(self.audio_source.currentData()), str(self.target.currentData()))
 
     def _configure_detection(self) -> None:
         self._activity_timer.stop()
@@ -657,6 +693,133 @@ class CompanionWindow(QMainWindow):
         self._email = email
         self.message.setText("Signed in. Select an audio source and press Start to begin interpretation.")
         self._update_auth_display()
+        self._start_web_control()
+
+    def connect_from_website(self, server: str) -> None:
+        """Prompt for browser-displayed code; no credential enters the protocol URI."""
+        if self.auth.signed_in or self._quitting:
+            return
+        self.settings = replace(self.settings, server=server).validated()
+        code, accepted = QInputDialog.getText(self, "Connect TalkBuddy Desktop",
+            f"Website backend: {server}\nOnly continue if this matches your TalkBuddy website.\n"
+            "Paste the one-time code shown there:")
+        if not accepted or not code.strip():
+            return
+        self.message.setText("Connecting TalkBuddy Desktop to your website account…")
+
+        def failed(message: str) -> None:
+            self.open_window()
+            self._operation_failed(message)
+
+        if not self._run(lambda: self.auth.sign_in_with_code(server, code.strip()), self._signed_in,
+                         failure=failed):
+            failed("Desktop is busy. Try Connect again.")
+
+    def _start_web_control(self) -> None:
+        if self.web_control is not None or self._quitting:
+            return
+        try:
+            session_cookie, csrf_cookie = self.auth.control_credentials(self.settings.server)
+        except LiveClientError as exc:
+            self.message.setText(str(exc))
+            return
+        worker = DesktopWebControl(self.settings.server, session_cookie, csrf_cookie)
+        worker.command.connect(self._web_command)
+        worker.unavailable.connect(self._web_control_unavailable)
+        worker.finished.connect(self._web_control_finished)
+        self.web_control = worker
+        worker.update_status(self.session.state.value, str(self.audio_source.currentData()),
+                             str(self.target.currentData()), self.session.capture_active,
+                             str(self.source.currentData()))
+        worker.start()
+
+    @Slot(object)
+    def _web_command(self, command: object) -> None:
+        worker = self.web_control
+        if worker is None or not isinstance(command, dict):
+            return
+        command_id = command.get("id")
+        try:
+            if self._quitting or not self.auth.signed_in:
+                return
+            action = command.get("action")
+            if action == "start":
+                source, target = command.get("source"), command.get("target")
+                source_language = command.get("source_language") or "auto"
+                if source not in {"microphone", "system"} or not isinstance(target, str):
+                    return
+                try:
+                    language_code(target)
+                    language_code(source_language, allow_auto=True)
+                except LiveClientError:
+                    return
+                if self.live_worker is not None:
+                    return
+                source_index, target_index = self.audio_source.findData(source), self.target.findData(target)
+                language_index = self.source.findData(source_language)
+                if source_index < 0 or target_index < 0 or language_index < 0:
+                    return
+                self.audio_source.setCurrentIndex(source_index)
+                self.source.setCurrentIndex(language_index)
+                self.target.setCurrentIndex(target_index)
+                if not self._ready_to_start():
+                    self.open_window()
+                    self.message.setText("Select an available audio device in TalkBuddy Desktop, then try again.")
+                    return
+                if source == "microphone":
+                    answer = QMessageBox.question(
+                        self, "Start native microphone interpretation?",
+                        "TalkBuddy Desktop will capture the selected microphone and send finalized speech to the configured AI provider. Continue?",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No)
+                    if answer != QMessageBox.StandardButton.Yes:
+                        return
+                # System audio retains its existing endpoint-scope consent prompt.
+                self.start_session()
+                if self.live_worker is not None:
+                    self.show_floating()
+            elif action == "pause":
+                self.pause_session()
+            elif action == "resume":
+                self.resume_session()
+            elif action == "stop":
+                self.stop_session()
+            elif action == "expand" and self.settings.floating_enabled:
+                self.show_floating()
+                if self.floating.mode != "expanded":
+                    self.floating.toggle_captions()
+        except Exception:
+            self.message.setText("Desktop request could not be applied. Check authentication and selected audio devices.")
+        finally:
+            if isinstance(command_id, str):
+                worker.acknowledge(command_id)
+
+    @Slot(str)
+    def _web_control_unavailable(self, message: str) -> None:
+        if not self._quitting:
+            self.message.setText(message)
+
+    @Slot()
+    def _web_control_finished(self) -> None:
+        worker = self.sender()
+        if worker is self.web_control:
+            self.web_control = None
+        if isinstance(worker, DesktopWebControl):
+            worker.deleteLater()
+
+        if self._pending_logout and not self._quitting and self.live_worker is None:
+            self.sign_out()
+        elif self._quitting and self.live_worker is None and not self._threads:
+            self._finish_quit()
+
+    def _stop_web_control(self) -> bool:
+        if self.web_control is not None:
+            worker = self.web_control
+            worker.request_stop()
+            if not worker.wait(5500):
+                return False
+            self.web_control = None
+        return True
 
     def sign_out(self) -> None:
         if not self.auth.signed_in:
@@ -667,6 +830,9 @@ class CompanionWindow(QMainWindow):
         if self.live_worker is not None:
             self._pending_logout = True
             self.stop_session()
+            return
+        if not self._stop_web_control():
+            self._pending_logout = True
             return
         self.logout_button.setEnabled(False)
         self.connection_status.setText("Signing out…")
@@ -800,10 +966,19 @@ class CompanionWindow(QMainWindow):
         if hasattr(self, "tray"):
             self.tray.update_state(state, live_supported=self._ready_to_start() or active)
         self._sync_floating()
+        if self.web_control is not None:
+            self.web_control.update_status(state.value, str(self.audio_source.currentData()),
+                                           str(self.target.currentData()), self.session.capture_active,
+                                           str(self.source.currentData()))
 
     def _language_changed(self) -> None:
         self.settings = replace(self.settings, source=str(self.source.currentData()), target=str(self.target.currentData()))
         self.settings.save(self.store)
+        self._sync_floating()
+        if self.web_control is not None:
+            self.web_control.update_status(self.session.state.value, str(self.audio_source.currentData()),
+                                           str(self.target.currentData()), self.session.capture_active,
+                                           str(self.source.currentData()))
 
     def open_settings(self) -> None:
         self.open_window()
@@ -918,6 +1093,7 @@ class CompanionWindow(QMainWindow):
         elif state in {"error", "disconnected"}:
             self.connection_status.setText("WebSocket disconnected")
         self.tray.setToolTip(f"TalkBuddy · {state.capitalize()}")
+        self.floating.set_stage(state)
         self._update_controls()
 
     @Slot(str, str, str, str)
@@ -1009,6 +1185,8 @@ class CompanionWindow(QMainWindow):
         if self._quitting:
             return
         self._quitting = True
+        self.stop_session()  # Stop capture before waiting for any control-network timeout.
+        self._stop_web_control()
         self._activity_timer.stop()
         self.activity_notice.hide()
         self._shortcut_start_armed = False
@@ -1019,13 +1197,12 @@ class CompanionWindow(QMainWindow):
             self.hotkeys = None
         self.hide()
         self.floating.hide()
-        self.stop_session()
         self._update_auth_display()
         if not self._threads and self.live_worker is None:
             self._finish_quit()
 
     def _finish_quit(self) -> None:
-        if self.live_worker is not None:
+        if self.live_worker is not None or self.web_control is not None:
             return
         if self.auth.signed_in and not self._logout_started:
             self._logout_started = True

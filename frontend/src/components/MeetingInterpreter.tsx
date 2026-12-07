@@ -421,7 +421,7 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
       return sent
     }
     const onEnded = () => { if (generation === generationRef.current) { setSourceDisconnects((count) => count + 1); recordError('audio'); setNotice(mode === 'meeting' ? 'Tab sharing ended.' : 'Microphone disconnected.'); void stop(false) } }
-    const onDrop = () => { if (generation === generationRef.current && mountedRef.current) { socketRef.current?.cancelInterim(); setInterim(null); activeInterimPhraseRef.current = null; setDroppedPhrases((count) => count + 1); setNotice('A long uninterrupted phrase had no safe boundary and was skipped.') } }
+    const onDrop = () => { if (generation === generationRef.current && mountedRef.current) { socketRef.current?.cancelInterim(); setInterim(null); activeInterimPhraseRef.current = null; setDroppedPhrases((count) => count + 1); setNotice('A completed phrase exceeded the audio size limit and was skipped.') } }
     const onActivity = (level: number) => { if (generation === generationRef.current && mountedRef.current) setActivity(level) }
     const onDroppedSamples = (count: number, discardedPhrase: boolean, overflowEvents: number) => {
       if (generation !== generationRef.current || !mountedRef.current) return

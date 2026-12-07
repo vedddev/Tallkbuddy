@@ -59,14 +59,37 @@ def test_vad_onset_silence_and_short_noise() -> None:
     assert result.speech_end_at_ms == pytest.approx(5000 - 700, abs=100)
 
 
-def test_vad_maximum_phrase_drops_uninterrupted_audio() -> None:
+def test_vad_maximum_phrase_finalizes_continuous_audio_without_gaps() -> None:
     vad = PhraseSegmenter(16000, CaptureConfig(max_phrase_seconds=1))
     speech = np.ones(320, dtype=np.float32) * 0.1
+    first = None
     for _ in range(50):
-        assert vad.push(speech) is None
-    assert vad.dropped_long_phrases == 1
-    assert not vad.active
+        first = vad.push(speech) or first
+    assert first is not None
+    assert vad.dropped_long_phrases == 0
+    assert vad.active
+    second = None
+    for _ in range(45):
+        second = vad.push(speech) or second
+    for _ in range(36):
+        second = vad.push(np.zeros(320, dtype=np.float32)) or second
+    assert second is not None
+    assert first.phrase_id != second.phrase_id
+    assert first.capture_duration_ms <= 1000
+    assert first.capture_duration_ms + second.capture_duration_ms >= 1900
     assert vad.push(np.array([], dtype=np.float32)) is None
+
+
+def test_vad_prefers_quiet_boundary_near_maximum() -> None:
+    vad = PhraseSegmenter(16000, CaptureConfig(max_phrase_seconds=1))
+    music = np.ones(320, dtype=np.float32) * 0.04
+    for _ in range(42):
+        assert vad.push(music) is None
+    phrase = None
+    for _ in range(9):
+        phrase = vad.push(np.zeros(320, dtype=np.float32)) or phrase
+    assert phrase is not None
+    assert phrase.capture_duration_ms < 1000
 
 
 class FakeStream:

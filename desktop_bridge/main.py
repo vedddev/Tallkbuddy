@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     capture.add_argument("--duration", type=float, help="Stop automatically after this many seconds (maximum 3600)")
     capture.add_argument("--diagnostics", action="store_true", help="Show audio level and speech status once per second")
     capture.add_argument("--min-phrase", type=float, default=0.6, help="Minimum voiced speech seconds (default 0.6)")
-    capture.add_argument("--max-phrase", type=float, default=12.0, help="Maximum phrase seconds (default 12)")
+    capture.add_argument("--max-phrase", type=float, default=10.0, help="Maximum phrase seconds (default 10)")
     capture.add_argument("--silence", type=float, default=0.7, help="Silence seconds to finish a phrase (default 0.7)")
     capture.add_argument("--allow-virtual-input", action="store_true", help="Explicitly allow recording CABLE Output")
     diagnose = commands.add_parser("diagnose-mic", help="Probe one explicitly selected input without storing audio")

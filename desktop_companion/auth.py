@@ -53,6 +53,45 @@ class DesktopAuth:
             with self._lock:
                 self._signing_in = False
 
+    def sign_in_with_code(self, server: str, code: str) -> str:
+        """Exchange a one-time browser code for a separate in-memory desktop session."""
+        origin = server_origin(server)
+        if not 32 <= len(code) <= 128:
+            raise LiveClientError("Desktop authorization code is invalid.")
+        with self._lock:
+            if self._client is not None or self._signing_in:
+                raise LiveClientError("TalkBuddy Desktop is already signed in.")
+            self._signing_in = True
+            generation = self._generation
+        client = httpx.Client(timeout=10, follow_redirects=False, trust_env=False)
+        try:
+            response = client.post(f"{origin}/api/desktop/exchange", json={"code": code},
+                                   headers={"Origin": origin})
+            if response.status_code != 200:
+                raise LiveClientError("Desktop connection expired or was rejected. Try Connect again.")
+            data = response.json()
+            token, csrf = data.get("session_token"), data.get("csrf_token")
+            if not isinstance(token, str) or not isinstance(csrf, str) or len(token) < 32 or len(csrf) != 64:
+                raise LiveClientError("Desktop authorization returned an invalid session.")
+            client.cookies.set("talkbuddy_session", token)
+            client.cookies.set("talkbuddy_csrf", csrf)
+            with self._lock:
+                if generation != self._generation:
+                    raise LiveClientError("Desktop connection was cancelled.")
+                self._client, self._server = client, origin
+            return str(data.get("account_name") or "TalkBuddy account")
+        except httpx.HTTPError as exc:
+            raise LiveClientError("Could not reach the TalkBuddy backend.") from exc
+        except ValueError as exc:
+            raise LiveClientError("Desktop authorization returned an invalid response.") from exc
+        finally:
+            with self._lock:
+                self._signing_in = False
+                retained = self._client is client
+            if not retained:
+                client.cookies.clear()
+                client.close()
+
     def session_cookie(self, server: str) -> str:
         origin = server_origin(server)
         with self._lock:
@@ -62,6 +101,15 @@ class DesktopAuth:
             if not cookie:
                 raise LiveClientError("Your session has expired. Sign in again.")
             return cookie
+
+    def control_credentials(self, server: str) -> tuple[str, str]:
+        """Copy the existing session and CSRF cookie into an in-memory desktop worker."""
+        cookie = self.session_cookie(server)
+        with self._lock:
+            csrf = self._client.cookies.get("talkbuddy_csrf") if self._client else None
+        if not csrf:
+            raise LiveClientError("Desktop control needs a valid CSRF cookie. Sign in again.")
+        return cookie, csrf
 
     def sign_out(self) -> None:
         with self._lock:

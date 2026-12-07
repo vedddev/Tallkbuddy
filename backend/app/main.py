@@ -20,6 +20,7 @@ from app.api.ai import router as ai_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.diagnostics import router as diagnostics_router
+from app.api.desktop import router as desktop_router
 from app.api.glossary import router as glossary_router
 from app.api.meetings import router as meetings_router
 from app.api.history import router as history_router
@@ -30,6 +31,8 @@ from app.core.logging import configure_logging
 from app.core.observability import OperationalMetrics, request_id_context
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.session import DatabaseConfigurationError, get_engine
+from app.desktop.relay import DesktopRelay
+from app.desktop.authorization import DesktopAuthorizationCodes
 from app.history.service import HistoryError
 from app.glossary.service import GlossaryError
 from app.ws.limits import ConnectionRegistry
@@ -72,6 +75,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.meeting_lock = asyncio.Lock()
     application.state.meeting_active = set()
     application.state.meeting_slots = asyncio.Semaphore(settings.meeting_max_concurrent_requests)
+    application.state.desktop_relay = DesktopRelay()
+    application.state.desktop_authorization = DesktopAuthorizationCodes()
+    application.state.desktop_command_limiter = SlidingWindowRateLimiter(30, 60)
+    application.state.desktop_exchange_limiter = SlidingWindowRateLimiter(10, 60)
 
     @application.middleware("http")
     async def observe_http(request: Request, call_next):
@@ -152,6 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     application.include_router(health_router, prefix="/api")
     application.include_router(diagnostics_router, prefix="/api")
+    application.include_router(desktop_router, prefix="/api")
     application.include_router(auth_router, prefix="/api")
     application.include_router(ai_router, prefix="/api")
     application.include_router(preferences_router, prefix="/api")

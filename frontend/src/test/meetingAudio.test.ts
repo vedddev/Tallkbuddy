@@ -79,13 +79,30 @@ describe('meeting phrase segmentation', () => {
     expect(phrases[0]).toBe(800)
   })
 
-  it('bounds uninterrupted speech rather than sending an incomplete phrase', () => {
-    const onPhrase = vi.fn()
+  it('splits uninterrupted speech at the cap without losing or duplicating samples', () => {
+    const phrases: Float32Array[] = []
     const onDrop = vi.fn()
-    const segmenter = new PhraseSegmenter(1000, onPhrase, onDrop)
-    feed(segmenter, 0.2, 122)
-    expect(onPhrase).not.toHaveBeenCalled()
-    expect(onDrop).toHaveBeenCalledOnce()
+    const segmenter = new PhraseSegmenter(1000, (samples) => phrases.push(samples), onDrop)
+    for (let index = 0; index < 115; index++) segmenter.push(new Float32Array(100).fill(0.02 + index * 0.001))
+    feed(segmenter, 0, 7)
+    expect(phrases).toHaveLength(2)
+    expect(phrases[0].length).toBeLessThanOrEqual(10_000)
+    const joined = phrases.flatMap((phrase) => Array.from(phrase).filter((sample) => sample > 0))
+    expect(joined).toHaveLength(11_500)
+    for (let index = 0; index < 115; index++) expect(joined[index * 100]).toBeCloseTo(0.02 + index * 0.001, 5)
+    expect(onDrop).not.toHaveBeenCalled()
+  })
+
+  it('uses a short natural pause near the cap even with background audio', () => {
+    const phrases: Float32Array[] = []
+    const segmenter = new PhraseSegmenter(1000, (samples) => phrases.push(samples))
+    feed(segmenter, 0.04, 84) // Continuous music is above the VAD threshold.
+    feed(segmenter, 0, 2)
+    expect(phrases).toHaveLength(1)
+    expect(phrases[0].length).toBeLessThan(10_000)
+    feed(segmenter, 0.08, 8)
+    feed(segmenter, 0, 7)
+    expect(phrases).toHaveLength(2)
   })
 })
 

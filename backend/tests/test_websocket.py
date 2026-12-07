@@ -572,6 +572,22 @@ def test_idle_connection_closes(ws_harness: AuthHarness) -> None:
         assert closed.value.code == 1000
 
 
+def test_authenticated_heartbeat_keeps_capture_session_open_without_audio(ws_harness: AuthHarness) -> None:
+    with ws_harness.client.websocket_connect("/ws/translate", headers=ORIGIN) as socket:
+        socket.send_json({"type": "ping"})
+        assert socket.receive_json()["code"] == "invalid_state"
+        socket.send_json(START)
+        assert socket.receive_json()["type"] == "ready"
+        socket.send_json({"type": "ping", "audio": "not allowed"})
+        assert socket.receive_json()["code"] == "invalid_message"
+        socket.send_json({"type": "ping"})
+        assert socket.receive_json() == {"type": "pong"}
+        ws_harness.ws_service.transcribe.assert_not_awaited()
+        socket.send_bytes(wav_chunk())
+        assert socket.receive_json()["type"] == "processing"
+        assert socket.receive_json()["type"] == "result"
+
+
 def test_unsupported_language_and_format_rejected(ws_harness: AuthHarness) -> None:
     with ws_harness.client.websocket_connect("/ws/translate", headers=ORIGIN) as socket:
         socket.send_json({**START, "target_language": "xx"})

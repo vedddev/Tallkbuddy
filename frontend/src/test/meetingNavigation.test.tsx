@@ -14,6 +14,12 @@ function mockAuthenticatedApp() {
   })))
 }
 
+async function selectBrowserMode() {
+  expect(await screen.findByRole('heading', { name: 'Native Desktop Mode' }, { timeout: 5000 })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Browser Tab Mode/ }))
+  expect(await screen.findByRole('heading', { name: 'Meeting Interpreter' })).toBeInTheDocument()
+}
+
 it('opens the dedicated meeting route from the legacy hash and stops capture on navigation', async () => {
   window.history.pushState({}, '', '/workspace#meeting')
   mockAuthenticatedApp()
@@ -22,7 +28,7 @@ it('opens the dedicated meeting route from the legacy hash and stops capture on 
   vi.spyOn(TranslationSocket.prototype, 'connect').mockResolvedValue(undefined)
   const close = vi.spyOn(TranslationSocket.prototype, 'close').mockImplementation(() => undefined)
   render(<App />)
-  expect(await screen.findByRole('heading', { name: 'Meeting Interpreter' }, { timeout: 5000 })).toBeInTheDocument()
+  await selectBrowserMode()
   expect(window.location.pathname).toBe('/meeting')
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument())
@@ -64,7 +70,7 @@ it('releases microphone capture when switching to the meeting listener', async (
   fireEvent.click(screen.getByRole('link', { name: 'Browser Tab Audio' }))
   expect(await screen.findByRole('heading', { name: 'End interpretation and leave?' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'End session and leave' }))
-  expect(await screen.findByRole('heading', { name: 'Meeting Interpreter' })).toBeInTheDocument()
+  await selectBrowserMode()
   await waitFor(() => expect(capture.stop).toHaveBeenCalledOnce())
 })
 
@@ -76,7 +82,7 @@ it('warns before leaving active interpretation for the public landing page', asy
   vi.spyOn(TranslationSocket.prototype, 'connect').mockResolvedValue(undefined)
   vi.spyOn(TranslationSocket.prototype, 'close').mockImplementation(() => undefined)
   render(<App />)
-  await screen.findByRole('heading', { name: 'Meeting Interpreter' }, { timeout: 5000 })
+  await selectBrowserMode()
   fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
   await waitFor(() => expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument())
   fireEvent.click(screen.getByRole('button', { name: 'User profile' }))
@@ -88,6 +94,27 @@ it('warns before leaving active interpretation for the public landing page', asy
   fireEvent.click(screen.getByRole('link', { name: 'Public site' }))
   fireEvent.click(screen.getByRole('button', { name: 'End session and leave' }))
   expect(await screen.findByRole('heading', { name: /Speak your language/i })).toBeInTheDocument()
+  await waitFor(() => expect(capture.stop).toHaveBeenCalledOnce())
+})
+
+it('keeps browser capture when native mode change is cancelled and stops it when confirmed', async () => {
+  window.history.pushState({}, '', '/meeting')
+  mockAuthenticatedApp()
+  const capture = { pause: vi.fn(), resume: vi.fn(), stop: vi.fn().mockResolvedValue(undefined), setOriginalMuted: vi.fn().mockResolvedValue(true), originalMuteSupported: true }
+  vi.spyOn(meetingAudio, 'startMeetingCapture').mockResolvedValue(capture)
+  vi.spyOn(TranslationSocket.prototype, 'connect').mockResolvedValue(undefined)
+  vi.spyOn(TranslationSocket.prototype, 'close').mockImplementation(() => undefined)
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+  render(<App />)
+  await selectBrowserMode()
+  fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
+  await waitFor(() => expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument())
+  fireEvent.click(screen.getByRole('button', { name: /Native Desktop Mode/ }))
+  expect(confirm).toHaveBeenCalledOnce()
+  expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument()
+  expect(capture.stop).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: /Native Desktop Mode/ }))
+  expect(await screen.findByRole('heading', { name: 'Native Desktop Mode' })).toBeInTheDocument()
   await waitFor(() => expect(capture.stop).toHaveBeenCalledOnce())
 })
 
