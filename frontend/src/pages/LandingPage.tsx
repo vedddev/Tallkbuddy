@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, AudioLines, BookOpen, BookText, Captions, Check, ChevronRight, Download, Globe2, GraduationCap, Languages, LockKeyhole, Menu, Mic2, Moon, Play, Search, ShieldCheck, Sparkles, Sun, UsersRound, Volume2, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Logo } from '../components/Logo'
 import { Dropdown } from '../components/ui/Controls'
 import { useAuth } from '../contexts/AuthContext'
@@ -62,9 +62,13 @@ function Demo() {
 
 export function LandingPage() {
   const { user } = useAuth()
+  const { hash } = useLocation()
   const { theme, preference, setTheme } = useTheme()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuTrigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (hash) window.requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView?.())
+  }, [hash])
   useEffect(() => {
     if (!menuOpen) return
     const onEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setMenuOpen(false); menuTrigger.current?.focus() } }
@@ -106,6 +110,6 @@ export function LandingPage() {
 
       <section className="bg-sidebar"><div className="mx-auto max-w-6xl px-4 py-16 text-center sm:px-6 sm:py-20"><p className="eyebrow">READY WHEN YOU ARE</p><h2 className="mx-auto mt-3 max-w-xl text-3xl font-semibold tracking-tight sm:text-4xl">Make the next conversation easier to follow.</h2><p className="mx-auto mt-4 max-w-lg text-sm leading-6 text-muted">Start with text, your microphone, or a browser tab. You choose when each tool runs.</p><div className="mt-7 flex flex-wrap justify-center gap-3"><Link to={workspace} className="btn-primary">{user ? 'Open Workspace' : 'Get Started'}<ArrowRight size={16} aria-hidden="true" /></Link>{!user && <Link to="/login" className="btn-secondary">Sign In</Link>}</div></div></section>
     </main>
-    <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-7 text-xs text-muted sm:px-6"><span>© TalkBuddy · Local interpretation with your permission</span><div className="flex flex-wrap gap-4"><a href="#privacy" className="hover:text-foreground">Privacy approach</a><a href="https://github.com/vedddev/Tallkbuddy" target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Project documentation</a><a href="#faq" className="hover:text-foreground">FAQ</a></div></footer>
+    <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-7 text-xs text-muted sm:px-6"><span>© TalkBuddy · Local interpretation with your permission</span><div className="flex flex-wrap gap-4"><a href="#privacy" className="hover:text-foreground">Privacy approach</a><Link to="/docs" className="hover:text-foreground">Documentation</Link><a href="https://github.com/vedddev/Tallkbuddy" target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Project documentation</a><a href="#faq" className="hover:text-foreground">FAQ</a></div></footer>
   </div>
 }
