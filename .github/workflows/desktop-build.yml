@@ -51,8 +51,11 @@ jobs:
           if ($extractedSmoke.ExitCode -ne 0) { throw "Extracted smoke test failed: $($extractedSmoke.ExitCode)" }
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  TalkBuddy-Windows-portable.zip" | Set-Content -Path (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') -Encoding ascii
+          $zipBytes = (Get-Item -LiteralPath $zip).Length
           $installed = (Get-ChildItem -LiteralPath $app -Recurse -File | Measure-Object -Property Length -Sum).Sum
-          "ZIP download: $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MiB; extracted files: $([math]::Round($installed / 1MB, 1)) MiB" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          Write-Output "Portable ZIP SHA-256: $hash"
+          Write-Output "Portable ZIP bytes: $zipBytes; extracted file bytes: $installed"
+          "ZIP download: $([math]::Round($zipBytes / 1MB, 1)) MiB; extracted files: $([math]::Round($installed / 1MB, 1)) MiB" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
       - uses: actions/upload-artifact@v4
         with:
           name: talkbuddy-windows-portable
