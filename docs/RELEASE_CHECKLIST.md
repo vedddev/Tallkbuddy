@@ -61,3 +61,19 @@ Do not publish a GitHub Release or label the desktop app production-ready until 
 | Private staging HTTPS/WSS and backup restore | NOT VERIFIED | Plan prepared; no staging infrastructure or disposable hosted run yet. |
 
 The full evidence and manual procedure are in [Phase 36 verification](PHASE_36_RELEASE_CANDIDATE_VERIFICATION.md). Release decision remains **NOT READY**.
+
+## Phase 37 final product verification (2026-12-09)
+
+| Gate | Status | Evidence |
+| --- | --- | --- |
+| Local regression suites, typecheck, build, and dependency checks | PASS locally | Backend 307 passed/2 skipped; frontend 220 passed; desktop 136 passed; typecheck/build, Python compilation, `pip check`, full `npm audit` (0 findings), and installed-backend `pip-audit` passed. |
+| Public documentation routing and search | AUTOMATED PASS | Frontend tests cover `/docs`, direct articles, topic cards, keyboard search, theme, and registry-backed language names. |
+| Visible Chrome public-page layout review | PASS for sampled layouts | Chrome 158 rendered 24 public route/theme/viewport cases at 360–1920 px without document overflow; six screenshots in `docs/ui-review/phase37/`. This was automated visual inspection. |
+| Protected-page layout and human browser interaction | MOCKED layout PASS; real account NOT VERIFIED | 44 Chrome route/theme/viewport cases used a fake account and empty API responses. No overflow; representative screenshots and JSON recorded. Real sign-in, keyboard accessibility, and live session navigation need a human walkthrough. |
+| Documentation illustration overlap | FIXED | Light-theme Hindi sample caption was obscured by a floating card; `frontend/src/styles.css` shifts the card left. After-fix Chrome screenshot was checked. |
+| Windows native protocol registration | PASS | HKCU `talkbuddy://` handler registered and read back with `pythonw.exe`; this does not prove an interactive GUI launch. |
+| Website/helper pairing and floating widget after authorized capture | NOT VERIFIED manually | User was unavailable for the interactive pairing and capture checks. |
+| Real microphone/WASAPI translation, sustained session, latency, and active resource use | NOT VERIFIED | No live capture, provider request, or measured phrase in Phase 37. |
+| Hosted CI for current uncommitted worktree, Windows package, and disposable Linux stack | NOT VERIFIED | No Phase 37 commit or push; prior committed-HEAD CI success does not cover these changes. |
+
+See [Phase 37 final verification](PHASE_37_FINAL_PRODUCT_VERIFICATION.md) for the worktree review, commit plan, manual procedure, and remaining blockers. Release decision remains **NOT READY**.
