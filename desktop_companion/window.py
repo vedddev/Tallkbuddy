@@ -6,10 +6,10 @@ import time
 from typing import Any, Callable
 
 from PySide6.QtCore import Qt, QSettings, QTimer, Slot
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QGuiApplication
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
-    QInputDialog, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+    QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
     QDoubleSpinBox, QScrollArea, QSpinBox, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
@@ -65,6 +65,66 @@ def card() -> tuple[QFrame, QVBoxLayout]:
     layout.setContentsMargins(17, 16, 17, 16)
     layout.setSpacing(10)
     return frame, layout
+
+
+class PairingDialog(QDialog):
+    """Independent window so a hidden dashboard cannot hide the pairing prompt."""
+
+    def __init__(self, server: str, connect: Callable[[str], None]) -> None:
+        super().__init__(None, Qt.WindowType.Window)
+        self.setWindowTitle("Connect TalkBuddy Desktop")
+        self.setMinimumWidth(380)
+        self.setModal(False)
+        self.server = server
+        self._connect = connect
+        self._busy = False
+        layout = QVBoxLayout(self)
+        layout.addWidget(muted(f"Website backend: {server}\nCheck that this matches your TalkBuddy website. Paste its one-time code below."))
+        self.code = QLineEdit()
+        self.code.setAccessibleName("One-time pairing code")
+        self.code.setMaxLength(128)
+        layout.addWidget(self.code)
+        self.error = muted("")
+        self.error.setAccessibleName("Pairing error")
+        layout.addWidget(self.error)
+        actions = QHBoxLayout()
+        self.paste_button = QPushButton("Paste")
+        self.connect_button = QPushButton("Connect")
+        self.cancel_button = QPushButton("Cancel")
+        actions.addWidget(self.paste_button)
+        actions.addStretch()
+        actions.addWidget(self.cancel_button)
+        actions.addWidget(self.connect_button)
+        layout.addLayout(actions)
+        self.paste_button.clicked.connect(lambda: self.code.setText(QGuiApplication.clipboard().text().strip()))
+        self.connect_button.clicked.connect(self.submit)
+        self.code.returnPressed.connect(self.submit)
+        self.cancel_button.clicked.connect(self.reject)
+
+    def submit(self) -> None:
+        if self._busy:
+            return
+        code = self.code.text().strip()
+        if not 32 <= len(code) <= 128:
+            self.error.setText("Enter the complete code shown on the website.")
+            return
+        self.error.setText("")
+        self._busy = True
+        self.connect_button.setEnabled(False)
+        self._connect(code)
+
+    def failed(self, message: str) -> None:
+        if not self.isVisible():
+            return
+        self._busy = False
+        self.error.setText(message)
+        self.connect_button.setEnabled(True)
+        self.code.clear()
+        self.code.setFocus()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # type: ignore[override]
+        self.code.clear()
+        super().closeEvent(event)
 
 
 class SettingsDialog(QDialog):
@@ -246,6 +306,7 @@ class CompanionWindow(QMainWindow):
         self.live_worker: LiveWorker | None = None
         self._session_started_at: float | None = None
         self._email = ""
+        self._pairing_dialog: PairingDialog | None = None
         self._threads: list[TaskThread] = []
         self._callbacks: dict[TaskThread, tuple[Callable[[Any], None], Callable[[str], None]]] = {}
         self._refreshing = False
@@ -280,8 +341,6 @@ class CompanionWindow(QMainWindow):
             [(self.target.itemText(index), str(self.target.itemData(index)))
              for index in range(self.target.count())],
             str(self.audio_source.currentData()), str(self.target.currentData()))
-        if self.settings.floating_enabled:
-            self.floating.show()
         self.activity_policy = SuggestionPolicy(self.settings.detection_cooldown_seconds)
         self.activity_provider: WindowsActivityProvider | None = None
         self._detection_pending = False
@@ -501,9 +560,14 @@ class CompanionWindow(QMainWindow):
             self.pause_session()
 
     def show_floating(self) -> None:
+        if not self.auth.signed_in:
+            self.message.setText("Connect TalkBuddy Desktop before showing floating captions.")
+            return
         if not self.settings.floating_enabled:
             self.settings = replace(self.settings, floating_enabled=True)
             self.settings.save(self.store)
+        if self.settings.widget_x is None:
+            self.floating.place_on_active_monitor()
         self.floating.show()
         self.floating.ensure_visible()
         self._sync_floating()
@@ -527,6 +591,12 @@ class CompanionWindow(QMainWindow):
     def _sync_floating(self) -> None:
         if not hasattr(self, "floating"):
             return
+        if self.session.capture_active and self.auth.signed_in and self.settings.floating_enabled:
+            if not self.floating.isVisible():
+                if self.settings.widget_x is None:
+                    self.floating.place_on_active_monitor()
+                self.floating.show()
+                self.floating.ensure_visible()
         self.floating.set_session(self.session.state, capture_active=self.session.capture_active,
                                   can_start=self._ready_to_start())
         self.floating.set_languages(
@@ -697,23 +767,53 @@ class CompanionWindow(QMainWindow):
 
     def connect_from_website(self, server: str) -> None:
         """Prompt for browser-displayed code; no credential enters the protocol URI."""
-        if self.auth.signed_in or self._quitting:
+        if self._quitting:
+            return
+        if self.auth.signed_in:
+            self.open_window()
+            self.message.setText("TalkBuddy Desktop is already signed in. Sign out here before pairing a different website account.")
+            return
+        if self._pairing_dialog is not None and self._pairing_dialog.isVisible():
+            if self._pairing_dialog.server != server:
+                self._pairing_dialog.error.setText(
+                    "Another website pairing is open. Finish or cancel it before connecting elsewhere.")
+            self._pairing_dialog.raise_()
+            self._pairing_dialog.activateWindow()
             return
         self.settings = replace(self.settings, server=server).validated()
-        code, accepted = QInputDialog.getText(self, "Connect TalkBuddy Desktop",
-            f"Website backend: {server}\nOnly continue if this matches your TalkBuddy website.\n"
-            "Paste the one-time code shown there:")
-        if not accepted or not code.strip():
+        dialog = PairingDialog(server, lambda code: self._exchange_pairing_code(server, code))
+        self._pairing_dialog = dialog
+        def finished(result: int) -> None:
+            if result != QDialog.DialogCode.Accepted and dialog._busy:
+                self.auth.sign_out()  # Invalidate an in-flight code exchange.
+            if self._pairing_dialog is dialog:
+                self._pairing_dialog = None
+        dialog.finished.connect(finished)
+        dialog.finished.connect(dialog.deleteLater)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _exchange_pairing_code(self, server: str, code: str) -> None:
+        dialog = self._pairing_dialog
+        if dialog is None:
             return
-        self.message.setText("Connecting TalkBuddy Desktop to your website account…")
+
+        def succeeded(account: str) -> None:
+            if self._pairing_dialog is not dialog:
+                self.auth.sign_out()
+                return
+            dialog.code.clear()
+            dialog.accept()
+            self._signed_in(account)
 
         def failed(message: str) -> None:
-            self.open_window()
-            self._operation_failed(message)
+            if self._pairing_dialog is dialog:
+                dialog.failed(message)
 
-        if not self._run(lambda: self.auth.sign_in_with_code(server, code.strip()), self._signed_in,
+        if not self._run(lambda: self.auth.sign_in_with_code(server, code), succeeded,
                          failure=failed):
-            failed("Desktop is busy. Try Connect again.")
+            dialog.failed("Desktop is busy. Try Connect again.")
 
     def _start_web_control(self) -> None:
         if self.web_control is not None or self._quitting:
@@ -798,6 +898,11 @@ class CompanionWindow(QMainWindow):
     def _web_control_unavailable(self, message: str) -> None:
         if not self._quitting:
             self.message.setText(message)
+            if self.tray.isVisible():
+                self.tray.showMessage("TalkBuddy connection failed", message,
+                                      QSystemTrayIcon.MessageIcon.Warning, 5000)
+            else:
+                self.open_window()
 
     @Slot()
     def _web_control_finished(self) -> None:
@@ -840,6 +945,7 @@ class CompanionWindow(QMainWindow):
 
     def _signed_out(self) -> None:
         self._email = ""
+        self.floating.hide()
         self._pending_logout = False
         self._shortcut_start_armed = False
         self._shortcut_authorized_selection = None
@@ -1003,7 +1109,7 @@ class CompanionWindow(QMainWindow):
             self._configure_detection()
             if dialog.reset_position_requested or previous.caption_position != self.settings.caption_position:
                 self.floating.reset_position()
-            if self.settings.floating_enabled:
+            if self.settings.floating_enabled and self.session.capture_active:
                 self.floating.show()
             else:
                 self.floating.hide()
@@ -1185,6 +1291,8 @@ class CompanionWindow(QMainWindow):
         if self._quitting:
             return
         self._quitting = True
+        if self._pairing_dialog is not None:
+            self._pairing_dialog.reject()
         self.stop_session()  # Stop capture before waiting for any control-network timeout.
         self._stop_web_control()
         self._activity_timer.stop()

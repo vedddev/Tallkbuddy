@@ -3,6 +3,8 @@
 import os
 import sys
 
+from desktop_companion.diagnostics import log_startup_category
+
 
 def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
@@ -24,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
             from desktop_companion.launch import parse_connect_uri
             connect = parse_connect_uri(args[1])
         except ValueError:
+            log_startup_category("invalid_launch")
             print("Invalid TalkBuddy Desktop launch request.", file=sys.stderr)
             return 1
     elif args and args != ["--self-test"]:
@@ -40,14 +43,46 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+        from desktop_companion.single_instance import LaunchReceiver, forward_to_running
         from desktop_companion.window import CompanionWindow
     except ImportError:
+        log_startup_category("qt_unavailable")
         print("PySide6 Essentials is not installed. See docs/PHASE_31_DESKTOP_COMPANION.md.", file=sys.stderr)
         return 1
     application = QApplication([sys.argv[0]])
     application.setApplicationName("TalkBuddy Desktop")
     application.setQuitOnLastWindowClosed(False)
-    window = CompanionWindow(application)
+    if forward_to_running(args[1] if connect is not None else None):
+        return 0
+    pending: list[str | None] = []
+    window_ref: list[CompanionWindow | None] = [None]
+
+    def handle_launch(origin: str | None) -> None:
+        window = window_ref[0]
+        if window is None:
+            pending.append(origin)
+        elif origin is None:
+            window.open_window()
+        else:
+            window.connect_from_website(origin)
+
+    try:
+        receiver = LaunchReceiver(handle_launch, lambda: handle_launch(None))
+    except RuntimeError:
+        if forward_to_running(args[1] if connect is not None else None):
+            return 0  # Another process won the startup race.
+        log_startup_category("local_channel_unavailable")
+        return 1
+    application.aboutToQuit.connect(receiver.close)
+    try:
+        window = CompanionWindow(application)
+    except Exception:
+        log_startup_category("unexpected_startup_error")
+        receiver.close()
+        return 1
+    window_ref[0] = window
+    for origin in pending:
+        handle_launch(origin)
     if connect is not None:
         if not QSystemTrayIcon.isSystemTrayAvailable():
             window.show()  # Never leave a connected helper with no visible controls.

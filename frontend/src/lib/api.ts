@@ -62,8 +62,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 }
 
 export const api = {
-  desktopAuthorize: () => apiRequest<{ code: string; expires_in: number }>('/api/desktop/authorize', { method: 'POST' }),
-  desktopStatus: () => apiRequest<{ available: boolean; state: string; source: 'microphone' | 'system' | null; source_language: SourceLanguage | null; target: Language | null; capture_active: boolean }>('/api/desktop/status'),
+  desktopAuthorize: (signal?: AbortSignal) => apiRequest<{ code: string; expires_in: number }>('/api/desktop/authorize', { method: 'POST', signal }),
+  desktopStatus: (signal?: AbortSignal) => apiRequest<{ available: boolean; state: string; source: 'microphone' | 'system' | null; source_language: SourceLanguage | null; target: Language | null; capture_active: boolean }>('/api/desktop/status', { signal }),
   desktopCommand: (action: 'start' | 'pause' | 'resume' | 'stop' | 'expand', source?: 'microphone' | 'system', target?: string, source_language?: string) =>
     apiRequest<{ accepted: true; command_id: string }>('/api/desktop/request', {
       method: 'POST', body: { action, ...(source ? { source } : {}), ...(target ? { target } : {}), ...(source_language ? { source_language } : {}) },

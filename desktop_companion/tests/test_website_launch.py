@@ -1,9 +1,11 @@
 """Protocol handoff carries no credentials; desktop exchanges a one-time code."""
 
 import pytest
+from types import SimpleNamespace
 
 from desktop_companion.launch import parse_connect_uri, protocol_command
 from desktop_companion.auth import DesktopAuth
+from desktop_bridge.live_client import LiveClientError
 
 
 def test_protocol_uri_contains_only_a_valid_backend_origin():
@@ -18,6 +20,58 @@ def test_protocol_uri_contains_only_a_valid_backend_origin():
     ):
         with pytest.raises(ValueError):
             parse_connect_uri(uri)
+
+
+def test_development_protocol_uses_pythonw_when_available(monkeypatch, tmp_path):
+    import desktop_companion.launch as launch
+    scripts = tmp_path / "Scripts"
+    scripts.mkdir()
+    python = scripts / "python.exe"
+    windowed = scripts / "pythonw.exe"
+    python.touch()
+    windowed.touch()
+    monkeypatch.setattr(launch, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(launch, "sys", SimpleNamespace(executable=str(python), frozen=False))
+    command = launch.protocol_command()
+    assert str(windowed) in command
+    assert "--connect" in command
+    assert "code=" not in command
+
+
+def test_local_handoff_only_delivers_valid_origin():
+    import os
+    import subprocess
+    import sys
+    pytest.importorskip("PySide6")
+    # Previous Qt window fixtures quit their QApplication. Use a fresh process
+    # so this checks an actual local socket with a running event loop.
+    script = """
+import uuid
+from threading import Thread
+from PySide6.QtCore import QCoreApplication, QTimer
+import desktop_companion.single_instance as single
+app = QCoreApplication([])
+single.SOCKET_NAME = 'TalkBuddy-test-' + uuid.uuid4().hex
+received = []
+sender_results = []
+receiver = single.LaunchReceiver(received.append, lambda: received.append('open'))
+sender = Thread(target=lambda: sender_results.append(single.forward_to_running(
+    'talkbuddy://connect?server=http%3A%2F%2F127.0.0.1%3A8000')))
+# Start the client after Qt's event loop can service the local socket.
+QTimer.singleShot(0, sender.start)
+timer = QTimer()
+timer.timeout.connect(lambda: app.quit() if received and sender_results else None)
+timer.start(10)
+QTimer.singleShot(3000, app.quit)
+app.exec()
+sender.join(timeout=1)
+receiver.close()
+assert received == ['http://127.0.0.1:8000'], (received, sender_results, receiver.server.errorString())
+assert sender_results == [True], sender_results
+"""
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True,
+                            timeout=10, env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
+    assert result.returncode == 0, result.stderr
 
 
 def test_code_exchange_keeps_session_in_memory_and_rejects_second_login(monkeypatch):
@@ -46,3 +100,28 @@ def test_code_exchange_keeps_session_in_memory_and_rejects_second_login(monkeypa
     assert auth.control_credentials("https://talkbuddy.example") == ("s" * 43, "c" * 64)
     with pytest.raises(Exception, match="already signed in"):
         auth.sign_in_with_code("https://talkbuddy.example", "x" * 43)
+
+
+@pytest.mark.parametrize("status,expected", [(401, "invalid, expired, or already used"),
+                                             (429, "Too many pairing attempts"),
+                                             (503, "connection failed")])
+def test_pairing_errors_are_actionable_without_exposing_provider_details(monkeypatch, status, expected):
+    import desktop_companion.auth as module
+
+    class Response:
+        status_code = status
+
+    class Client:
+        def __init__(self, **_kwargs):
+            import httpx
+            self.cookies = httpx.Cookies()
+        def post(self, *_args, **_kwargs):
+            return Response()
+        def close(self):
+            pass
+
+    monkeypatch.setattr(module.httpx, "Client", Client)
+    auth = DesktopAuth()
+    with pytest.raises(LiveClientError, match=expected):
+        auth.sign_in_with_code("https://talkbuddy.example", "x" * 43)
+    assert not auth.signed_in

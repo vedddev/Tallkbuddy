@@ -32,7 +32,11 @@ def protocol_command() -> str:
         executable = Path(sys.executable).resolve()
         return f'"{executable}" --connect "%1"'
     launcher = Path(__file__).resolve().parent.parent / "desktop_companion_launcher.py"
-    return f'"{Path(sys.executable).resolve()}" "{launcher}" --connect "%1"'
+    executable = Path(sys.executable).resolve()
+    windowed = executable.with_name("pythonw.exe")
+    if os.name == "nt" and windowed.is_file():
+        executable = windowed
+    return f'"{executable}" "{launcher}" --connect "%1"'
 
 
 def register_protocol() -> None:
