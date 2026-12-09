@@ -90,7 +90,47 @@ it('pauses on a dropped connection, reconnects once, and never replays the old p
     onerror: (() => void) | null = null
     constructor(_url: string) { FakeWebSocket.instances.push(this) }
     send(value: string | ArrayBuffer) { this.sent.push(value) }
-    close() { this.readyState = 3; this.onclose?.({ code: 1000 }) }
+    close(code = 1000) { this.readyState = 3; this.onclose?.({ code }) }
+    open() { this.readyState = 1; this.onopen?.() }
+    receive(value: object) { this.onmessage?.({ data: JSON.stringify(value) }) }
+  }
+  vi.stubGlobal('WebSocket', FakeWebSocket)
+  const view = renderInterpreter(<MemoryRouter><MeetingInterpreter preferences={null} microphoneActive={false} onActiveChange={vi.fn()} /></MemoryRouter>)
+  fireEvent.click(screen.getByRole('button', { name: 'Start interpretation' }))
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1))
+  await act(async () => { FakeWebSocket.instances[0].open(); FakeWebSocket.instances[0].receive({ type: 'ready', target_language: 'hi', source_language: null, audio_format: 'wav' }) })
+  await waitFor(() => expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument())
+  act(() => FakeWebSocket.instances[0].close(1012))
+  expect(screen.getByRole('status', { name: 'Reconnecting' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('server restarted')
+  fireEvent.click(screen.getByText(/Diagnostics/))
+  expect(screen.getByText('WebSocket disconnects').nextElementSibling).toHaveTextContent('1')
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 2500 })
+  await act(async () => { FakeWebSocket.instances[1].open(); FakeWebSocket.instances[1].receive({ type: 'ready', target_language: 'hi', source_language: null, audio_format: 'wav' }) })
+  await waitFor(() => expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument())
+  expect(capture.pause).toHaveBeenCalled()
+  expect(capture.resume).toHaveBeenCalledTimes(2)
+  expect(FakeWebSocket.instances[1].sent).toHaveLength(1)
+  view.unmount() // Navigation or logout must close the recovered socket and capture.
+  expect(capture.stop).toHaveBeenCalledOnce()
+  expect(FakeWebSocket.instances).toHaveLength(2)
+})
+
+it('cancels a pending reconnect on explicit Stop without reopening capture', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const capture = { pause: vi.fn(), resume: vi.fn(), stop: vi.fn().mockResolvedValue(undefined), setOriginalMuted: vi.fn().mockResolvedValue(false), originalMuteSupported: false }
+  const startCapture = vi.spyOn(meetingAudio, 'startMeetingCapture').mockResolvedValue(capture)
+  class FakeWebSocket {
+    static OPEN = 1
+    static instances: FakeWebSocket[] = []
+    readyState = 0
+    onopen: (() => void) | null = null
+    onmessage: ((event: { data: string }) => void) | null = null
+    onclose: ((event: { code: number }) => void) | null = null
+    onerror: (() => void) | null = null
+    constructor(_url: string) { FakeWebSocket.instances.push(this) }
+    send(_value: string | ArrayBuffer) {}
+    close(code = 1000) { this.readyState = 3; this.onclose?.({ code }) }
     open() { this.readyState = 1; this.onopen?.() }
     receive(value: object) { this.onmessage?.({ data: JSON.stringify(value) }) }
   }
@@ -100,16 +140,13 @@ it('pauses on a dropped connection, reconnects once, and never replays the old p
   await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1))
   await act(async () => { FakeWebSocket.instances[0].open(); FakeWebSocket.instances[0].receive({ type: 'ready', target_language: 'hi', source_language: null, audio_format: 'wav' }) })
   await waitFor(() => expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument())
-  act(() => FakeWebSocket.instances[0].close())
+  act(() => FakeWebSocket.instances[0].close(1006))
   expect(screen.getByRole('status', { name: 'Reconnecting' })).toBeInTheDocument()
-  fireEvent.click(screen.getByText(/Diagnostics/))
-  expect(screen.getByText('WebSocket disconnects').nextElementSibling).toHaveTextContent('1')
-  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 2500 })
-  await act(async () => { FakeWebSocket.instances[1].open(); FakeWebSocket.instances[1].receive({ type: 'ready', target_language: 'hi', source_language: null, audio_format: 'wav' }) })
-  await waitFor(() => expect(screen.getByRole('status', { name: 'Listening' })).toBeInTheDocument())
-  expect(capture.pause).toHaveBeenCalled()
-  expect(capture.resume).toHaveBeenCalledTimes(2)
-  expect(FakeWebSocket.instances[1].sent).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Stop session' }))
+  await waitFor(() => expect(capture.stop).toHaveBeenCalledOnce())
+  await new Promise((resolve) => window.setTimeout(resolve, 1100))
+  expect(FakeWebSocket.instances).toHaveLength(1)
+  expect(startCapture).toHaveBeenCalledOnce()
 })
 
 it('starts microphone mode only after a click, uses the selected device, and stops capture', async () => {

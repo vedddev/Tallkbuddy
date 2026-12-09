@@ -26,6 +26,17 @@ export function socketUrl(base = apiBase): string {
   return url.toString()
 }
 
+/** Describe only the standardized close code; never render an untrusted reason. */
+export function socketCloseMessage(code: number): string {
+  if (code === 1008) return 'Your session expired. Sign in again.'
+  if (code === 1012) return 'Translation server restarted. Reconnecting…'
+  if (code === 1013) return 'Translation service is busy. Retrying shortly…'
+  if (code === 1011) return 'Translation server encountered an error. Reconnecting…'
+  if (code === 1006) return 'Translation connection was interrupted unexpectedly. Check the backend and network.'
+  if (code === 1000 || code === 1001) return 'Translation connection ended. Reconnecting if the session is still active.'
+  return 'Translation connection closed unexpectedly. Reconnecting…'
+}
+
 export class TranslationSocket {
   private heartbeatTimer: number | null = null
   private socket: WebSocket | null = null
@@ -138,7 +149,8 @@ export class TranslationSocket {
       }
       socket.onerror = () => fail('Unable to connect to translation. Check that the backend is running.')
       socket.onclose = (event) => {
-        fail(event.code === 1008 ? 'Your session expired or is no longer authorized. Sign in again.' : 'Translation connection closed before it was ready.')
+        fail(event.code === 1008 ? 'Your session expired or is no longer authorized. Sign in again.' :
+          `Translation connection closed before it was ready. ${socketCloseMessage(event.code)}`)
         const isCurrent = this.socket === socket
         if (!isCurrent) return
         this.stopHeartbeat()
@@ -150,7 +162,7 @@ export class TranslationSocket {
         this.queued = []
         this.reportQueue()
         this.socket = null
-        if (!this.intentionalClose) this.callbacks.onClose(event.code === 1008 ? 'Your session expired. Sign in again.' : event.code === 1013 ? 'Translation service is busy. Try again shortly.' : 'Connection lost. Reconnect to continue.')
+        if (!this.intentionalClose) this.callbacks.onClose(socketCloseMessage(event.code))
       }
     })
   }

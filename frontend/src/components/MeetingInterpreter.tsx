@@ -355,6 +355,7 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
         speechRef.current?.pause()
         setActivity(0)
         setProcessing(false)
+        if (!terminalErrorRef.current) setError(reason)
         if (terminalErrorRef.current) void stop(false, 'error')
         else if (reason.includes('session expired')) { setError('Your session expired. Sign in again.'); void stop(false, 'error') }
         else void reconnect(generation)
