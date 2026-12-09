@@ -16,7 +16,8 @@ def main() -> None:
         raise RuntimeError("Refusing to create a test account outside a disposable CI stack")
     origin = "http://127.0.0.1:8080"
     ws_url = "ws://127.0.0.1:8080/ws/translate"
-    email = f"phase36-{secrets.token_hex(8)}@example.invalid"
+    # Pydantic EmailStr rejects .invalid; example.com is reserved for examples.
+    email = f"phase36-{secrets.token_hex(8)}@example.com"
     password = secrets.token_urlsafe(24)
 
     with httpx.Client(base_url=origin, timeout=10, follow_redirects=False) as client:

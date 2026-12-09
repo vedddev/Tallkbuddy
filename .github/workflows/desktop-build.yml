@@ -38,8 +38,8 @@ jobs:
           $app = Join-Path $PWD 'dist\TalkBuddy'
           $registry = Join-Path $app '_internal\shared\languages.json'
           if (-not (Test-Path -LiteralPath $registry)) { throw 'Shared language registry missing from package' }
-          & (Join-Path $app 'TalkBuddy.exe') --self-test
-          if ($LASTEXITCODE -ne 0) { throw "Packaged smoke test failed: $LASTEXITCODE" }
+          $smoke = Start-Process -FilePath (Join-Path $app 'TalkBuddy.exe') -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+          if ($smoke.ExitCode -ne 0) { throw "Packaged smoke test failed: $($smoke.ExitCode)" }
           Copy-Item docs/PHASE_35_WINDOWS_PACKAGING.md (Join-Path $app 'INSTALLATION.md')
           Copy-Item desktop_companion/RELEASE_NOTES.md (Join-Path $app 'RELEASE_NOTES.md')
           Copy-Item (Join-Path $app '_internal\THIRD_PARTY_NOTICES.txt') (Join-Path $app 'THIRD_PARTY_NOTICES.txt')
@@ -47,8 +47,8 @@ jobs:
           Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
           $unpacked = Join-Path $env:RUNNER_TEMP 'TalkBuddy-extracted'
           Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
-          & (Join-Path $unpacked 'TalkBuddy\TalkBuddy.exe') --self-test
-          if ($LASTEXITCODE -ne 0) { throw "Extracted smoke test failed: $LASTEXITCODE" }
+          $extractedSmoke = Start-Process -FilePath (Join-Path $unpacked 'TalkBuddy\TalkBuddy.exe') -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+          if ($extractedSmoke.ExitCode -ne 0) { throw "Extracted smoke test failed: $($extractedSmoke.ExitCode)" }
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  TalkBuddy-Windows-portable.zip" | Set-Content -Path (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') -Encoding ascii
           $installed = (Get-ChildItem -LiteralPath $app -Recurse -File | Measure-Object -Property Length -Sum).Sum
