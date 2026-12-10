@@ -4,7 +4,7 @@
 
 **Prepared, not provisioned or deployed.** The approved Phase 38 code revision is `83886946c69cfc577ba8c2a701657a3a23072ec6`; the documentation evidence commit is `59efe4d2aa2f1f801766fef3130c8046f1902fcb`. This guide is based on those revisions. No OCI tenancy, server address, domain, DNS access, certificate, staging credentials, or approved tester list is available in the workspace. Do not create a cloud instance, change DNS, buy a VPS, or send provider traffic without the required access and approval. The release decision remains **NOT READY**.
 
-The Phase 38 hosted [AMD64 CI](https://github.com/vedddev/Tallkbuddy/actions/runs/48478737102), [disposable Compose stack](https://github.com/vedddev/Tallkbuddy/actions/runs/48478792068), and [Windows package](https://github.com/vedddev/Tallkbuddy/actions/runs/48478795925) passed. They do **not** verify an OCI host, ARM64, real TLS, Windows pairing to staging, or live translation. The additional ARM64 job in the release-candidate workflow builds backend and frontend images, exercises their ARM64 runtime dependencies through QEMU, and checks the ARM64 PostgreSQL image. Record its run result below before claiming ARM64 compatibility. Existing AMD64 checks remain in place.
+The Phase 38 hosted [AMD64 CI](https://github.com/vedddev/Tallkbuddy/actions/runs/48478737102), [disposable Compose stack](https://github.com/vedddev/Tallkbuddy/actions/runs/48478792068), and [Windows package](https://github.com/vedddev/Tallkbuddy/actions/runs/48478795925) passed. Phase 38B [CI](https://github.com/vedddev/Tallkbuddy/actions/runs/48525817658) and [hosted container validation](https://github.com/vedddev/Tallkbuddy/actions/runs/48525892251) passed on commit `866351c438d909df414ac3981182e3f8e3394433`. The ARM64 job built backend and frontend images, imported backend native dependencies under QEMU, validated Nginx, and ran ARM64 PostgreSQL 16.16. The same run repeated the disposable AMD64 Compose checks successfully. These results establish image compatibility on an emulated ARM64 runner; they do **not** verify an OCI host, real TLS, Windows pairing to staging, or live translation.
 
 ## Budget and capacity
 
@@ -77,7 +77,7 @@ Use an allowlisted external uptime check for `/api/health/live` and `/api/health
 | --- | --- | --- |
 | Phase 38 AMD64 CI and disposable stack | PASS | Hosted runs linked above; migrations, auth/WSS smoke, and disposable database restore passed. |
 | Windows package smoke | PASS | Hosted Phase 38 package run linked above; no real staging pairing or audio verified. |
-| ARM64 backend/frontend/PostgreSQL image build and import | NOT VERIFIED | New hosted job must run on this Phase 38B commit. |
+| ARM64 backend/frontend/PostgreSQL image build and import | PASS | [Hosted run 48525892251](https://github.com/vedddev/Tallkbuddy/actions/runs/48525892251) on commit `866351c`: both image architecture checks, Python imports, Nginx syntax, and PostgreSQL 16.16 runtime passed under QEMU. Native OCI operation remains unverified. |
 | OCI Always Free account eligibility and capacity | NOT VERIFIED | No account access or provisioning approval supplied. |
 | Real Ubuntu server, DNS, HTTPS/WSS, allowlist, cookies | NOT VERIFIED | No approved host, domain, or certificate supplied. |
 | Native helper pairing and live audio | NOT VERIFIED | Requires approved staging origin, Windows tester, capture consent, and separate provider test approval. |
