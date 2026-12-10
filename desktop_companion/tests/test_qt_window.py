@@ -8,7 +8,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QEvent, QSettings, Qt
+from PySide6.QtCore import QEvent, QEventLoop, QSettings, QTimer, Qt
 from PySide6.QtWidgets import QApplication, QScrollArea
 
 import desktop_companion.window as window_module
@@ -385,6 +385,58 @@ def test_microphone_start_stop_and_logout_cleanup(native_window, monkeypatch):
     assert not native_window.auth.signed_in
     assert not native_window._shortcut_start_armed
     assert not native_window.floating.original.toPlainText()
+
+
+@pytest.mark.parametrize("action", ["logout", "quit"])
+def test_window_cancels_socket_startup_before_capture(native_window, monkeypatch, action):
+    from threading import Event
+
+    entered, release = Event(), Event()
+    opened = []
+    class Auth:
+        signed_in = True
+        def sign_out(self):
+            self.signed_in = False
+    class Connection:
+        def __enter__(self):
+            entered.set()
+            assert release.wait(2)
+            return self
+        def close(self):
+            release.set()
+    class Source:
+        kind = "microphone"
+        def __init__(self, device):
+            pass
+        def run(self, *_args, **_kwargs):
+            opened.append(True)
+    native_window.auth = Auth()
+    native_window.backend.translation = lambda *_args, **_kwargs: Connection()
+    monkeypatch.setattr(window_module, "MicrophoneSource", Source)
+    mic = AudioDevice(4, "Physical microphone", 1, 0, 48000)
+    native_window.devices = DeviceSnapshot((mic,), (), 4, None)
+    native_window.microphone.addItem("Physical microphone", 4)
+    native_window.microphone.setCurrentIndex(native_window.microphone.findData(4))
+    native_window._update_auth_display()
+    native_window.start_session()
+    worker = native_window.live_worker
+    assert worker is not None and entered.wait(2)
+    loop = QEventLoop()
+    finished = []
+    worker.finished.connect(lambda: finished.append(True))
+    worker.finished.connect(loop.quit)
+    if action == "logout":
+        native_window.sign_out()
+    else:
+        native_window.request_quit()
+    if worker.isRunning():
+        QTimer.singleShot(3000, loop.quit)
+        loop.exec()
+    native_window.application.processEvents()
+    assert finished
+    assert native_window.live_worker is None
+    assert not opened
+    assert not native_window.floating.isVisible()
 
 
 def test_global_start_requires_prior_explicit_start(native_window):
