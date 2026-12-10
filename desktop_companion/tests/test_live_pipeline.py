@@ -186,6 +186,13 @@ from PySide6.QtWidgets import QApplication
 from desktop_companion.live_worker import LiveWorker
 
 
+@pytest.fixture(scope="session", autouse=True)
+def keep_qt_application_alive():
+    """Keep Qt's application alive while QThread tests exchange queued signals."""
+    app = QApplication.instance() or QApplication([])
+    yield app
+
+
 def test_live_worker_captions_pause_and_cleanup():
     app = QApplication.instance() or QApplication([])
     phrase = encode_phrase(np.full(16000, 0.2, dtype=np.float32), 16000, 1000)
