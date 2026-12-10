@@ -75,6 +75,16 @@ For an update, record the current SHA, back up, review migration SQL, check out 
 
 Poll public liveness/readiness only from an allowlisted monitor; readiness checks PostgreSQL with a bounded timeout and makes no paid AI call. Review `docker compose ps`, `docker stats --no-stream`, bounded structured backend logs, WebSocket active/disconnect/idle counters, provider timeout/rate-limit categories, and backup timer status. Current process metrics do not represent multiple workers. Browser diagnostics can show measured caption/playback latency for each current session; unavailable values remain unavailable. Do not expose detailed process diagnostics publicly.
 
-Local automated checks: backend **310 passed, 2 skipped**; desktop and bridge **142 passed**; frontend **220 passed**; TypeScript and frontend production build **passed**; Python compilation and `pip check` **passed**; npm audit **0 vulnerabilities**; backend pip-audit **no known vulnerabilities**. Container, Nginx, and disposable database checks require the hosted Linux workflow. Windows packaging requires the hosted Windows workflow. Results of both remain **NOT VERIFIED** until their runs complete.
+Local automated checks: backend **310 passed, 2 skipped**; desktop and bridge **142 passed**; frontend **220 passed**; TypeScript and frontend production build **passed**; Python compilation and `pip check` **passed**; npm audit **0 vulnerabilities**; backend pip-audit **no known vulnerabilities**. Local Docker/Compose, Nginx, and Windows package execution are **NOT VERIFIED** because Docker and WSL are not installed locally.
+
+Hosted evidence for commit `83886946c69cfc577ba8c2a701657a3a23072ec6`:
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Branch CI | PASS | [CI run 48478737102](https://github.com/vedddev/Tallkbuddy/actions/runs/48478737102) completed successfully. |
+| Disposable Linux stack | PASS | [Run 48478792068](https://github.com/vedddev/Tallkbuddy/actions/runs/48478792068): 61 focused WebSocket tests; TLS Nginx syntax; Compose image build and container Nginx syntax; PostgreSQL migrations; frontend, health, registration, login, CSRF, WebSocket Origin, start/stop and logout smoke checks; `pg_dump` restored into a separate disposable database with matching migration revision and user count. This used CI-only data and a synthetic certificate. |
+| Windows portable package | PASS | [Run 48478795925](https://github.com/vedddev/Tallkbuddy/actions/runs/48478795925): desktop dependency audit found no known vulnerabilities; 142 desktop/bridge tests passed; package and extracted-package self-tests passed; shared language registry and third-party notices included. ZIP: **60,323,352 bytes (57.5 MiB)**; extracted files: **144,745,789 bytes (138.0 MiB)**. ZIP SHA-256: `e5f942fbf298973df1e0bb23ea1859fb6a1d9399a52c27961015866dc8590cbd`. This is a CI artifact, not a published release or real-device audio check. |
+
+The host TLS allowlist, secure cookies, encrypted off-host backup automation, and real staging restore still require validation on an approved staging VPS. The CI database restore proves only the disposable stack procedure.
 
 **NOT VERIFIED:** real staging HTTPS/WSS, approved-tester access restriction, secure cookies in a real browser, native helper pairing to staging, real audio, 10-minute reliability, provider quota, encrypted off-host backups, and staging restore. These are release blockers; no deployment or publication is authorized by this document.
