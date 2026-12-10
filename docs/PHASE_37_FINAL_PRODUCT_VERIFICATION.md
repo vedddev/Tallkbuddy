@@ -1,6 +1,6 @@
 # Phase 37: final product verification
 
-Evidence recorded on **2026-12-09**. Decision: **NOT READY for release**. This phase freezes feature work and records local checks separately from manual Windows, provider, and hosted validation. No commit, push, merge, deployment, provider request, or audio recording was made during this review.
+Evidence recorded on **2026-12-09** and updated after hosted validation on **2026-12-10**. Decision: **NOT READY for release**. This phase freezes feature work and records local checks separately from manual Windows, provider, and hosted validation. No merge, deployment, provider request, or audio recording was made during this review.
 
 ## Release-candidate submission review
 
@@ -8,13 +8,13 @@ The user subsequently approved reviewable commits and a push. Before staging, th
 
 The submission regression rerun found a Windows Qt local-socket test that started its sender before the test event loop could service connections. The isolated test failed with an empty receive list, while a direct event-loop probe delivered the validated origin. The test now starts the sender when Qt's event loop begins and still asserts both real socket delivery and the sender result. No production handoff or authentication behavior was relaxed. The full desktop suite then passed.
 
-Submission rerun: backend **307 passed, 2 skipped**; desktop and bridge **136 passed**; frontend **220 passed** with two workers; TypeScript, production build, Python compilation, and `git diff --check` passed. Dependency audit results below are from the same unchanged dependency sets. PR #3 is already closed and merged; the new feature-branch changes require a new review PR rather than an update to that merged PR.
+Submission rerun: backend **307 passed, 2 skipped**; desktop and bridge **136 passed**; frontend **220 passed** with two workers; TypeScript, production build, Python compilation, and `git diff --check` passed. Dependency audit results below are from the same unchanged dependency sets. PR #3 was already closed and merged, so the approved changes were submitted in [draft PR #5](https://github.com/vedddev/Tallkbuddy/pull/5), with a link placed on PR #3. No merge or release was performed.
 
 ## Worktree and release scope
 
-- Branch: `feature/phase20-glossary`; local HEAD: `85080a4` (`docs(native): explain helper pairing and verification limits`). The branch tracks `origin/feature/phase20-glossary`.
-- PR #3 is **closed and merged**. The current uncommitted changes are not represented by that PR or by its hosted checks.
-- Preserved uncommitted groups: native helper pairing/window lifecycle and tests; frontend WebSocket disconnect messages and tests; public `/docs` landing/articles/search and tests. Phase 37 adds this report, release-checklist evidence, Chrome screenshots, and a small documentation-illustration CSS fix.
+- Branch: `feature/phase20-glossary`; the validated code HEAD was `e8a6261` and was pushed to the same remote branch. PR #5 is open and draft.
+- PR #3 is **closed and merged**; PR #5 covers this subsequent work.
+- Submitted groups: native helper pairing/window lifecycle and tests; frontend WebSocket disconnect messages and tests; public `/docs` landing/articles/search and tests; Phase 37 report/checklist/screenshots and documentation-illustration CSS fix; CI smoke and security-audit corrections.
 - Changed and untracked path review found no `.env` files, databases, logs, audio recordings, certificates, executable files, or ZIP artifacts. The tracked `backend/.env.example` and `frontend/.env.example` are examples. Phase 37 PNG screenshots and a mock-only layout-results JSON are intentional review artifacts. A targeted scan of changed tracked lines found no apparent API key, cookie, private-key block, or plaintext password assignment. This scan is a guard, not a substitute for staged-diff review before a commit.
 
 ## Verification matrix
@@ -39,11 +39,12 @@ Submission rerun: backend **307 passed, 2 skipped**; desktop and bridge **136 pa
 | Local desktop and bridge tests | PASS | `136 passed`. |
 | TypeScript and production frontend build | PASS | `npm run typecheck` and `npm run build` exited 0. |
 | Python compilation and dependency consistency | PASS | `compileall` for backend, desktop companion, and bridge passed; `pip check` passed in both backend and desktop virtual environments. |
-| Local dependency audits | PASS for tested environments | Full `npm audit`: **0 vulnerabilities**. Installed backend `pip-audit`: **no known vulnerabilities**. Desktop packaging dependency audit remains a hosted build gate. |
+| Local dependency audits | PASS for tested environments | Full `npm audit`: **0 vulnerabilities**. Installed backend `pip-audit`: **no known vulnerabilities**. The final hosted Windows package audit also found no known vulnerabilities. |
 | Diff whitespace check | PASS | `git diff --check` exited 0. |
-| Hosted CI for committed HEAD | PASS, historical | GitHub Actions CI runs [#34](https://github.com/vedddev/Tallkbuddy/actions/runs/47764260032) and [#35](https://github.com/vedddev/Tallkbuddy/actions/runs/47764686206) report success for committed HEAD `85080a4`. They did **not** test the current uncommitted worktree. |
-| Hosted CI for current worktree, Windows portable build, disposable Linux stack | NOT VERIFIED | Changes have not been committed/pushed; manual workflows were not triggered. No container, package, checksum, restore, or extracted executable evidence exists for this worktree. |
-| Production HTTPS/WSS, migration backup/restore, recovery, and external security review | NOT VERIFIED | No staging or production environment was deployed or modified. These remain release gates. |
+| Hosted CI for validated code HEAD `e8a6261` | PASS | [Push run 48470702075](https://github.com/vedddev/Tallkbuddy/actions/runs/48470702075) and [PR run 48470708761](https://github.com/vedddev/Tallkbuddy/actions/runs/48470708761) completed successfully. |
+| Hosted Windows portable build | PASS for workflow checks; interactive use NOT VERIFIED | [Manual run 48470726786](https://github.com/vedddev/Tallkbuddy/actions/runs/48470726786): 136 desktop tests passed; strict dependency audit found no known vulnerabilities; PyInstaller, packaged and extracted smoke tests, and artifact upload passed. A headless smoke does not prove interactive Windows pairing or audio. |
+| Hosted Linux disposable stack | PASS for workflow checks | [Manual run 48471194653](https://github.com/vedddev/Tallkbuddy/actions/runs/48471194653): Docker stack, Nginx, frontend, health, registration/login, CSRF, WebSocket Origin/start/stop, logout, and cleanup passed; mocked WebSocket tests: 61 passed. `pg_dump` and `pg_restore` into a separate disposable database, revision/user-count equality checks, and Alembic on the restored database passed. Revision: `20261121_03 (head)`. This is not a private staging or production restore. |
+| Production HTTPS/WSS, migration backup/restore, recovery, and external security review | NOT VERIFIED in deployed environment | Disposable Linux database backup/restore passed in hosted CI; no private staging or production deployment was modified. HTTPS/WSS, production recovery, and external review remain release gates. |
 
 ## Browser review and remaining manual checks
 
@@ -64,17 +65,16 @@ Open `/meeting` in the normal browser, sign in, choose Native Desktop Mode, then
 
 For live checks, use only non-sensitive speech or a non-sensitive YouTube speech video and explicitly approve each capture. Record the current microphone or playback endpoint, original and translated captions for English, Hindi, and Marathi, floating-widget visibility, Pause/Resume/Stop/logout cleanup, network interruption recovery, and any safe error category. Run a 15–30 minute continuous session only while a person can observe recording indicators and stop it. Collect measured per-phrase latency and CPU/RAM samples; report median and p95 only with a stated sample count. Native endpoint loopback may include several applications and remains captions-only.
 
-## Reviewable commit plan
+## Submission, hosted fixes, and package evidence
 
-No files were staged or committed. Proposed review groups, subject to a staged security review and user approval:
+The approved work was committed in reviewable groups and pushed without force to `feature/phase20-glossary`: `064cc8c` native pairing, `a64f1c5` WebSocket recovery, `4498504` documentation, `31b49af` Phase 37 evidence, `f89f2bc` hosted smoke fixes, `6c94b2e` package evidence output, `52fc458` strict audit and patched pytest, and `e8a6261` Qt test lifecycle. [Draft PR #5](https://github.com/vedddev/Tallkbuddy/pull/5) remains open and unmerged.
 
-1. **Native pairing reliability:** `desktop_companion/app.py`, `auth.py`, `floating.py`, `launch.py`, `window.py`, `diagnostics.py`, `single_instance.py`, related desktop tests, `frontend/src/components/NativeDesktopPanel.tsx`, `frontend/src/lib/api.ts`, and its test.
-2. **WebSocket disconnect diagnostics:** `frontend/src/lib/socket.ts`, `frontend/src/components/MeetingInterpreter.tsx`, and their focused tests.
-3. **Public documentation:** `frontend/src/App.tsx`, `pages/DocumentationPage.tsx`, `lib/documentation.ts`, `pages/LandingPage.tsx`, `styles.css` (including the Phase 37 illustration fix), and `test/documentationPage.test.tsx`.
-4. **Phase 37 evidence:** this report, the release checklist update, and `docs/ui-review/phase37/` screenshots and mock-only layout results.
+Two first-run workflow defects were fixed. The disposable-stack smoke used an `.invalid` email that Pydantic correctly rejected with 422; it now uses the reserved `example.com` test domain. The Windows smoke treated a windowed executable launch as synchronous; it now waits for the child and checks its exit code. A subsequent Windows run exposed `pytest 8.4.2` advisories (PYSEC-2026-1845) and a PowerShell audit step whose later command could mask audit failure. The workflow now pins patched `pytest 9.2.0` and fails immediately for each nonzero native-command exit. Under strict audit, a Qt worker test encountered a Windows access violation during teardown; a session-scoped `QApplication` fixture now keeps Qt alive across those thread tests. Repeated local desktop suites passed and final hosted Windows tests passed. No authentication or provider controls were weakened.
 
-Review the exact staged diff again before committing. Push only after explicit approval. Then verify the new hosted CI commit; trigger `desktop-build.yml` and `release-candidate-validation.yml` manually against that commit. Do not interpret successful image builds alone as a successful Linux stack or Windows user-session test. Do not merge, deploy, or publish a release from these results.
+The final Windows workflow created a portable ZIP with SHA-256 `53df42d178a501cff0448e253911b1143a0b0337f04bf9c9e560d7c67c5cfa4e`. The ZIP is **60,320,824 bytes (57.53 MiB)**; extracted files total **144,745,384 bytes (138.04 MiB)**. [Artifact 16366260256](https://github.com/vedddev/Tallkbuddy/actions/runs/48470726786/artifacts/16366260256) was uploaded by GitHub Actions; it was not downloaded or launched interactively on the local laptop. The GitHub artifact wrapper has a separate digest and size; the checksum above is for the portable ZIP inside it. The workflow includes bundled license notices, but a manual contents review of the artifact remains open.
+
+The final Linux disposable-stack run tested the actual containerized frontend, backend, proxy, and PostgreSQL path. It also created a database backup and restored it into a separate disposable database, checked migration revision and user count against the source, and ran Alembic on the restored database. The workflow did not print the counts, so this report does not infer them. All containers, network, and volume were removed by the workflow. These hosted checks do not establish production HTTPS/WSS behavior or production backup recovery.
 
 ## Release recommendation
 
-**NOT READY.** Human browser interaction with a real account, interactive website-to-helper pairing, real Hindi/Marathi/English translation, sustained-session reliability, actual latency and active resource measurements, hosted packaging and disposable-stack results, and HTTPS/WSS plus database recovery evidence remain unresolved. Preserve the current security controls and capture-consent model while completing these gates.
+**NOT READY.** Human browser interaction with a real account, interactive website-to-helper pairing, real Hindi/Marathi/English translation, sustained-session reliability, actual latency and active resource measurements, HTTPS/WSS in a deployed environment, and artifact contents/interactive launch review remain unresolved. Preserve the current security controls and capture-consent model while completing these gates.

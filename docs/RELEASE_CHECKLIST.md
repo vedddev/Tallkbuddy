@@ -7,10 +7,10 @@
 | Production settings reject unsafe origins/cookies/URLs | PASS (automated) | Backend production settings tests. |
 | Host and wildcard CORS rejection | PASS (automated) | Phase 28 regression tests. |
 | Session, CSRF, ownership, and WebSocket checks | PASS (automated) | Backend suite; repeat on hosted CI. |
-| Backend/frontend/desktop regression suites | NOT VERIFIED for release artifact | Local results in Phase 28 report; hosted CI pending. |
-| Docker build and Compose health | NOT VERIFIED | Docker unavailable locally; hosted build and staging run required. |
+| Backend/frontend/desktop regression suites | PASS (automated), NOT VERIFIED on real devices | Phase 37 local: backend 307 passed/2 skipped, frontend 220 passed, desktop 136 passed; hosted CI and packaged Windows tests passed on `e8a6261`. |
+| Docker build and Compose health | PASS in disposable hosted CI | [Linux run 48471194653](https://github.com/vedddev/Tallkbuddy/actions/runs/48471194653); Docker unavailable locally and private staging unverified. |
 | HTTPS/WSS and secure cookies on public origin | NOT VERIFIED | Inspect deployed browser network and proxy logs. |
-| Disposable PostgreSQL migration, backup, restore | NOT VERIFIED | Dedicated DB, revision, backup and restore evidence. |
+| Disposable PostgreSQL migration, backup, restore | PASS in hosted disposable stack | [Linux run 48471194653](https://github.com/vedddev/Tallkbuddy/actions/runs/48471194653): `20261121_03 (head)`; `pg_dump`, restore to separate DB, revision and user-count checks, restored Alembic check. Production recovery remains unverified. |
 | Real microphone English→Hindi/Marathi captions and speech | NOT VERIFIED | Real browser/device/provider test. |
 | Real browser-tab audio and Google Meet listener | NOT VERIFIED | Explicit capture permission and local playback verification. No broadcast claim. |
 | Automatic source detection and glossary in live speech | NOT VERIFIED | Real phrases in both target languages. |
@@ -18,7 +18,7 @@
 | Provider timeout, rate-limit, and outage recovery | NOT VERIFIED | Staging fault injection without production data. |
 | Stop, logout, disconnection, and 10-minute cleanup | NOT VERIFIED | Browser resource and network inspection. |
 | Real p50/p95 caption and playback latency | NOT VERIFIED | At least 30 valid phrases per language pair where practical. |
-| Current Python/npm vulnerability advisories | NOT VERIFIED | Hosted live dependency audits; local Python advisory API blocked. |
+| Current Python/npm vulnerability advisories | PASS for tested lockfiles, review again at release | Local full npm audit 0; final hosted Windows strict pip-audit no known vulnerabilities after pinning pytest 9.2.0; hosted Linux frontend audit 0. This does not guarantee future advisory status. |
 | External penetration/security review | NOT VERIFIED | Reviewed threat model and targeted testing. |
 
 ## Manual real-world procedure
@@ -31,15 +31,15 @@ Use a disposable account, staging database, Chromium browser, real microphone, a
 
 | Gate | Status | Evidence needed |
 | --- | --- | --- |
-| Hosted Windows build, dependency audit, extracted smoke test | NOT VERIFIED | Successful manual `Desktop portable build` workflow and reviewed artifact. |
-| ZIP checksum, download size, extracted footprint | NOT VERIFIED | Hosted artifact, SHA-256, workflow summary. |
+| Hosted Windows build, dependency audit, extracted smoke test | PASS (automated); interactive launch NOT VERIFIED | [Manual run 48470726786](https://github.com/vedddev/Tallkbuddy/actions/runs/48470726786): 136 tests, strict pip-audit, PyInstaller, packaged/extracted smoke, artifact upload passed. |
+| ZIP checksum, download size, extracted footprint | PASS (hosted measurements) | Portable ZIP SHA-256 `53df42d178a501cff0448e253911b1143a0b0337f04bf9c9e560d7c67c5cfa4e`; 60,320,824 bytes (57.53 MiB) ZIP; 144,745,384 bytes (138.04 MiB) extracted. [Artifact 16366260256](https://github.com/vedddev/Tallkbuddy/actions/runs/48470726786/artifacts/16366260256); not downloaded locally. |
 | License notices and unsigned executable review | NOT VERIFIED | Exact wheel licenses reviewed; SmartScreen guidance accepted. |
 | Real microphone Hindi and Marathi translation | NOT VERIFIED | Authorized Windows device and provider test. |
 | Real WASAPI system audio captions | NOT VERIFIED | Explicit endpoint consent and real playback test. |
 | Floating captions, tray, and global hotkeys | NOT VERIFIED | Manual cross-application Windows test. |
 | HTTPS/WSS production backend translation | NOT VERIFIED | Deployed backend with valid TLS and account. |
 | Device/network interruption and shutdown cleanup | NOT VERIFIED | Manual fault testing with no orphan capture. |
-| PostgreSQL migration, backup, and restore | NOT VERIFIED | Disposable staging database evidence. |
+| PostgreSQL migration, backup, and restore | PASS in disposable hosted stack; production NOT VERIFIED | [Linux run 48471194653](https://github.com/vedddev/Tallkbuddy/actions/runs/48471194653), separate restore database and consistency checks. |
 
 Do not publish a GitHub Release or label the desktop app production-ready until these gates are resolved. See [Phase 35 instructions](PHASE_35_WINDOWS_PACKAGING.md).
 
@@ -55,14 +55,14 @@ Do not publish a GitHub Release or label the desktop app production-ready until 
 | Local SAPI speech into finalized loopback phrase | FAIL | Input level was present but remained above the VAD threshold, so no silence boundary or phrase occurred. |
 | Live Hindi/Marathi translation, captions, speech, and latency | NOT VERIFIED | Zero finalized real phrases reached Groq. |
 | Active desktop CPU/RAM, sustained memory, tray/hotkeys | NOT VERIFIED | Only a short offscreen idle sample and read-only detector scans were measured. |
-| Hosted Windows package and Linux disposable stack | NOT VERIFIED | Workflows prepared; neither manual hosted workflow has produced passing evidence for this release candidate. |
+| Hosted Windows package and Linux disposable stack | PASS for later Phase 37 submission | Historical Phase 36 status superseded by [Windows run 48470726786](https://github.com/vedddev/Tallkbuddy/actions/runs/48470726786) and [Linux run 48471194653](https://github.com/vedddev/Tallkbuddy/actions/runs/48471194653). |
 | React Router production advisory closure (local) | PASS | Locked `react-router-dom` and `react-router` at 7.18.7; `npm audit --omit=dev --audit-level=high` found zero vulnerabilities locally. |
-| React Router production advisory closure (hosted CI) | NOT VERIFIED | Await a successful GitHub Actions run on the upgraded lockfile. |
-| Private staging HTTPS/WSS and backup restore | NOT VERIFIED | Plan prepared; no staging infrastructure or disposable hosted run yet. |
+| React Router production advisory closure (hosted CI) | PASS for tested lockfile | Hosted CI on `e8a6261` passed; Linux frontend Docker npm audit found zero vulnerabilities. |
+| Private staging HTTPS/WSS and backup restore | NOT VERIFIED in private staging | Disposable hosted database restore passed later in Phase 37; no private staging infrastructure or HTTPS/WSS test. |
 
 The full evidence and manual procedure are in [Phase 36 verification](PHASE_36_RELEASE_CANDIDATE_VERIFICATION.md). Release decision remains **NOT READY**.
 
-## Phase 37 final product verification (2026-12-09)
+## Phase 37 final product verification (updated 2026-12-10)
 
 | Gate | Status | Evidence |
 | --- | --- | --- |
@@ -74,6 +74,8 @@ The full evidence and manual procedure are in [Phase 36 verification](PHASE_36_R
 | Windows native protocol registration | PASS | HKCU `talkbuddy://` handler registered and read back with `pythonw.exe`; this does not prove an interactive GUI launch. |
 | Website/helper pairing and floating widget after authorized capture | NOT VERIFIED manually | User was unavailable for the interactive pairing and capture checks. |
 | Real microphone/WASAPI translation, sustained session, latency, and active resource use | NOT VERIFIED | No live capture, provider request, or measured phrase in Phase 37. |
-| Hosted CI for current uncommitted worktree, Windows package, and disposable Linux stack | NOT VERIFIED | No Phase 37 commit or push; prior committed-HEAD CI success does not cover these changes. |
+| Hosted CI for validated code HEAD | PASS | Push [run 48470702075](https://github.com/vedddev/Tallkbuddy/actions/runs/48470702075) and PR [run 48470708761](https://github.com/vedddev/Tallkbuddy/actions/runs/48470708761) passed on `e8a6261`. Draft PR #5 remains unmerged. |
+| Hosted Windows portable package | PASS automated; real use NOT VERIFIED | [Run 48470726786](https://github.com/vedddev/Tallkbuddy/actions/runs/48470726786): patched pytest audit, 136 tests, build, packaged/extracted smoke, ZIP/checksum/size. |
+| Hosted Linux stack and disposable database recovery | PASS for test environment | [Run 48471194653](https://github.com/vedddev/Tallkbuddy/actions/runs/48471194653): 61 mocked WS tests, frontend/API/proxy/auth checks, migration, backup and separate restore. |
 
-See [Phase 37 final verification](PHASE_37_FINAL_PRODUCT_VERIFICATION.md) for the worktree review, commit plan, manual procedure, and remaining blockers. Release decision remains **NOT READY**.
+See [Phase 37 final verification](PHASE_37_FINAL_PRODUCT_VERIFICATION.md) for the submission review, hosted evidence, manual procedure, and remaining blockers. Release decision remains **NOT READY**.
