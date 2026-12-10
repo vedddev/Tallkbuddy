@@ -7,6 +7,37 @@ permissions:
   contents: read
 
 jobs:
+  arm64-images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Enable ARM64 emulation
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build backend and frontend for ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/arm64 --load -f backend/Dockerfile -t talkbuddy-backend:arm64 .
+          docker buildx build --platform linux/arm64 --load -f frontend/Dockerfile -t talkbuddy-frontend:arm64 .
+          test "$(docker image inspect talkbuddy-backend:arm64 --format '{{.Architecture}}')" = arm64
+          test "$(docker image inspect talkbuddy-frontend:arm64 --format '{{.Architecture}}')" = arm64
+      - name: Smoke-test ARM64 runtime dependencies and Nginx
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --platform linux/arm64 --entrypoint python talkbuddy-backend:arm64 \
+            -c 'import app.main, asyncpg, argon2, groq; print("ARM64 backend imports passed")'
+          docker run --rm --platform linux/arm64 --add-host=backend:127.0.0.1 \
+            --entrypoint nginx talkbuddy-frontend:arm64 -t
+          docker pull --platform linux/arm64 postgres:16-alpine
+          test "$(docker image inspect postgres:16-alpine --format '{{.Architecture}}')" = arm64
+          docker run --rm --platform linux/arm64 postgres:16-alpine postgres --version
+          echo 'ARM64 image architecture and runtime checks passed'
   disposable-linux-stack:
     runs-on: ubuntu-latest
     timeout-minutes: 35
