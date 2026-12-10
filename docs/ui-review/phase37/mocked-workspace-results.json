@@ -1,0 +1,398 @@
+[
+  {
+    "path": "/dashboard",
+    "heading": "Welcome, Visual",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/dashboard"
+  },
+  {
+    "path": "/translate",
+    "heading": "Text Translation",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/translate"
+  },
+  {
+    "path": "/microphone",
+    "heading": "Microphone Translator",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/microphone"
+  },
+  {
+    "path": "/meeting",
+    "heading": null,
+    "width": 360,
+    "scrollWidth": 360,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/meeting"
+  },
+  {
+    "path": "/meeting-intelligence",
+    "heading": "Meeting Intelligence",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/meeting-intelligence"
+  },
+  {
+    "path": "/history",
+    "heading": "Saved sessions",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/history"
+  },
+  {
+    "path": "/glossary",
+    "heading": "Personal Glossary",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/glossary"
+  },
+  {
+    "path": "/diagnostics",
+    "heading": "Session diagnostics",
+    "width": 360,
+    "scrollWidth": 360,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/diagnostics"
+  },
+  {
+    "path": "/profile",
+    "heading": "Your profile",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/profile"
+  },
+  {
+    "path": "/settings",
+    "heading": "Your preferences",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/settings"
+  },
+  {
+    "path": "/help",
+    "heading": "How can we help?",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/help"
+  },
+  {
+    "path": "/dashboard",
+    "heading": "Welcome, Visual",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "light",
+    "alert": null,
+    "requested": "/dashboard"
+  },
+  {
+    "path": "/translate",
+    "heading": "Text Translation",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "light",
+    "alert": null,
+    "requested": "/translate"
+  },
+  {
+    "path": "/microphone",
+    "heading": "Microphone Translator",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "light",
+    "alert": null,
+    "requested": "/microphone"
+  },
+  {
+    "path": "/meeting",
+    "heading": null,
+    "width": 360,
+    "scrollWidth": 360,
+    "theme": "light",
+    "alert": null,
+    "requested": "/meeting"
+  },
+  {
+    "path": "/meeting-intelligence",
+    "heading": "Meeting Intelligence",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "light",
+    "alert": null,
+    "requested": "/meeting-intelligence"
+  },
+  {
+    "path": "/history",
+    "heading": "Saved sessions",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "light",
+    "alert": null,
+    "requested": "/history"
+  },
+  {
+    "path": "/glossary",
+    "heading": "Personal Glossary",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "light",
+    "alert": null,
+    "requested": "/glossary"
+  },
+  {
+    "path": "/diagnostics",
+    "heading": "Session diagnostics",
+    "width": 360,
+    "scrollWidth": 360,
+    "theme": "light",
+    "alert": null,
+    "requested": "/diagnostics"
+  },
+  {
+    "path": "/profile",
+    "heading": "Your profile",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "light",
+    "alert": null,
+    "requested": "/profile"
+  },
+  {
+    "path": "/settings",
+    "heading": "Your preferences",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "light",
+    "alert": null,
+    "requested": "/settings"
+  },
+  {
+    "path": "/help",
+    "heading": "How can we help?",
+    "width": 360,
+    "scrollWidth": 350,
+    "theme": "light",
+    "alert": null,
+    "requested": "/help"
+  },
+  {
+    "path": "/dashboard",
+    "heading": "Welcome, Visual",
+    "width": 1440,
+    "scrollWidth": 1430,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/dashboard"
+  },
+  {
+    "path": "/translate",
+    "heading": "Text Translation",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/translate"
+  },
+  {
+    "path": "/microphone",
+    "heading": null,
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/microphone"
+  },
+  {
+    "path": "/meeting",
+    "heading": null,
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/meeting"
+  },
+  {
+    "path": "/meeting-intelligence",
+    "heading": "Meeting Intelligence",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/meeting-intelligence"
+  },
+  {
+    "path": "/history",
+    "heading": "Saved sessions",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/history"
+  },
+  {
+    "path": "/glossary",
+    "heading": "Personal Glossary",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/glossary"
+  },
+  {
+    "path": "/diagnostics",
+    "heading": "Session diagnostics",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/diagnostics"
+  },
+  {
+    "path": "/profile",
+    "heading": "Your profile",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/profile"
+  },
+  {
+    "path": "/settings",
+    "heading": "Your preferences",
+    "width": 1440,
+    "scrollWidth": 1430,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/settings"
+  },
+  {
+    "path": "/help",
+    "heading": "How can we help?",
+    "width": 1440,
+    "scrollWidth": 1430,
+    "theme": "dark",
+    "alert": null,
+    "requested": "/help"
+  },
+  {
+    "path": "/dashboard",
+    "heading": "Welcome, Visual",
+    "width": 1440,
+    "scrollWidth": 1430,
+    "theme": "light",
+    "alert": null,
+    "requested": "/dashboard"
+  },
+  {
+    "path": "/translate",
+    "heading": "Text Translation",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "light",
+    "alert": null,
+    "requested": "/translate"
+  },
+  {
+    "path": "/microphone",
+    "heading": "Microphone Translator",
+    "width": 1440,
+    "scrollWidth": 1430,
+    "theme": "light",
+    "alert": null,
+    "requested": "/microphone"
+  },
+  {
+    "path": "/meeting",
+    "heading": null,
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "light",
+    "alert": null,
+    "requested": "/meeting"
+  },
+  {
+    "path": "/meeting-intelligence",
+    "heading": "Meeting Intelligence",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "light",
+    "alert": null,
+    "requested": "/meeting-intelligence"
+  },
+  {
+    "path": "/history",
+    "heading": "Saved sessions",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "light",
+    "alert": null,
+    "requested": "/history"
+  },
+  {
+    "path": "/glossary",
+    "heading": "Personal Glossary",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "light",
+    "alert": null,
+    "requested": "/glossary"
+  },
+  {
+    "path": "/diagnostics",
+    "heading": "Session diagnostics",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "light",
+    "alert": null,
+    "requested": "/diagnostics"
+  },
+  {
+    "path": "/profile",
+    "heading": "Your profile",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "theme": "light",
+    "alert": null,
+    "requested": "/profile"
+  },
+  {
+    "path": "/settings",
+    "heading": "Your preferences",
+    "width": 1440,
+    "scrollWidth": 1430,
+    "theme": "light",
+    "alert": null,
+    "requested": "/settings"
+  },
+  {
+    "path": "/help",
+    "heading": "How can we help?",
+    "width": 1440,
+    "scrollWidth": 1430,
+    "theme": "light",
+    "alert": null,
+    "requested": "/help"
+  }
+]

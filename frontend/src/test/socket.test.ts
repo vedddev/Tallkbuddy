@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TranslationSocket } from '../lib/socket'
+import { TranslationSocket, socketCloseMessage } from '../lib/socket'
 import { languageRegistry } from '../lib/languageRegistry'
 import type { SocketMessage } from '../lib/types'
 
@@ -23,6 +23,29 @@ class FakeWebSocket {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('translation socket protocol', () => {
+  it('distinguishes transport reset, restart, policy rejection, and intentional Stop', async () => {
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    const onClose = vi.fn()
+    const socket = new TranslationSocket({ onMessage: vi.fn(), onClose, onDrop: vi.fn() })
+    const connected = socket.connect({ source_language: 'auto', target_language: 'hi', save_history: false })
+    const transport = FakeWebSocket.instance
+    transport.open()
+    transport.receive({ type: 'ready', target_language: 'hi', source_language: null, audio_format: 'wav' })
+    await connected
+    transport.onclose?.({ code: 1006 })
+    expect(onClose).toHaveBeenCalledWith(expect.stringMatching(/interrupted unexpectedly/i))
+    expect(socketCloseMessage(1012)).toMatch(/server restarted/i)
+    expect(socketCloseMessage(1008)).toMatch(/session expired/i)
+    expect(socketCloseMessage(1013)).toMatch(/busy/i)
+    expect(socketCloseMessage(1000)).not.toMatch(/interrupted unexpectedly/i)
+    const next = socket.connect({ source_language: 'auto', target_language: 'hi', save_history: false })
+    const resumed = FakeWebSocket.instance
+    resumed.open()
+    resumed.receive({ type: 'ready', target_language: 'hi', source_language: null, audio_format: 'wav' })
+    await next
+    await socket.stop()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
   it('sends authenticated idle heartbeats without audio and stops them on close', async () => {
     vi.stubGlobal('WebSocket', FakeWebSocket)
     vi.useFakeTimers()

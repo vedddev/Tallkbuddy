@@ -111,11 +111,15 @@ class LiveWorker(QThread):
             if self.stop_event.is_set():
                 return
             connection = self.connection_factory()
+            if self.stop_event.is_set():
+                return
             with self._lock:
                 self._connection = connection
             try:
                 connection.__enter__()
             except SpeechUnavailable:
+                if self.stop_event.is_set():
+                    return
                 connection.synthesize_speech = False
                 self.playback_output = None
                 self.warning.emit("Cloud speech is unavailable. Continuing with translated captions only.")

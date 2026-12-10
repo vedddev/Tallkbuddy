@@ -186,6 +186,13 @@ from PySide6.QtWidgets import QApplication
 from desktop_companion.live_worker import LiveWorker
 
 
+@pytest.fixture(scope="session", autouse=True)
+def keep_qt_application_alive():
+    """Keep Qt's application alive while QThread tests exchange queued signals."""
+    app = QApplication.instance() or QApplication([])
+    yield app
+
+
 def test_live_worker_captions_pause_and_cleanup():
     app = QApplication.instance() or QApplication([])
     phrase = encode_phrase(np.full(16000, 0.2, dtype=np.float32), 16000, 1000)
@@ -325,9 +332,86 @@ def test_stop_during_socket_startup_never_opens_capture():
     worker.start()
     assert entered.wait(2)
     worker.request_stop()
+    worker.request_stop()  # duplicate Stop must not start another socket closer
     assert worker.wait(3000)
     app.processEvents()
     assert worker.stop_event.is_set()
+    assert worker._cancel_thread is not None and not worker._cancel_thread.is_alive()
+
+
+def test_stop_while_connection_factory_is_pending_skips_socket_and_capture():
+    entered, release = Event(), Event()
+    opened = []
+    class Source:
+        kind = "microphone"
+        def run(self, *_args, **_kwargs):
+            pytest.fail("Capture started after cancellation")
+    class Connection:
+        def __enter__(self):
+            opened.append(True)
+            return self
+        def close(self):
+            pass
+    def factory():
+        entered.set()
+        assert release.wait(2)
+        return Connection()
+    worker = LiveWorker(Source(), factory)
+    worker.start()
+    assert entered.wait(2)
+    worker.request_stop()
+    release.set()
+    assert worker.wait(3000)
+    assert not opened
+    assert worker._connection is None
+
+
+def test_repeated_immediate_start_stop_releases_worker_threads():
+    class Source:
+        kind = "microphone"
+        def run(self, *_args, **_kwargs):
+            pytest.fail("Capture started after immediate Stop")
+    for _ in range(10):
+        worker = LiveWorker(Source(), lambda: pytest.fail("Socket started after immediate Stop"))
+        worker.request_stop()
+        worker.start()
+        assert worker.wait(3000)
+        assert not worker.isRunning()
+        assert worker._connection is None
+
+
+def test_late_translation_after_stop_does_not_emit_caption():
+    app = QApplication.instance() or QApplication([])
+    translating, release = Event(), Event()
+    phrase = encode_phrase(np.ones(1600, dtype=np.float32), 16000, 1000)
+    class Source:
+        kind = "microphone"
+        def run(self, on_phrase, *, stop_event, pause_event, on_ready, on_level):
+            on_ready()
+            on_phrase(phrase)
+            stop_event.wait(2)
+    class Connection:
+        target = "hi"
+        def __enter__(self):
+            return self
+        def translate(self, captured):
+            assert captured is phrase
+            translating.set()
+            assert release.wait(2)
+            return SimpleNamespace(original="late", translated="late", detected_language="en",
+                                   speech_error=None, wav_bytes=None)
+        def close(self):
+            release.set()
+    worker = LiveWorker(Source(), Connection)
+    captions = []
+    worker.caption.connect(lambda *values: captions.append(values))
+    worker.start()
+    assert translating.wait(2)
+    worker.request_stop()
+    assert worker.wait(3000)
+    app.processEvents()
+    assert not captions
+    assert worker.completed == 0 and worker._connection is None
 
 
 def test_capture_disconnect_stops_worker_without_restarting():

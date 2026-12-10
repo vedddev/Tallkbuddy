@@ -8,7 +8,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QEvent, QEventLoop, QSettings, QTimer, Qt
 from PySide6.QtWidgets import QApplication, QScrollArea
 
 import desktop_companion.window as window_module
@@ -57,6 +57,55 @@ def test_native_shell_is_idle_and_scrollable(native_window):
     assert native_window.centralWidget().horizontalScrollBar().maximum() == 0
     assert not native_window.settings.detection_enabled
     assert not native_window._activity_timer.isActive()
+    assert not native_window.floating.isVisible()
+    native_window.show_floating()
+    assert not native_window.floating.isVisible()
+
+
+def test_pairing_dialog_survives_hidden_main_window_and_focus_change(native_window):
+    window = native_window
+    window.hide()
+    window.connect_from_website("http://127.0.0.1:8000")
+    dialog = window._pairing_dialog
+    assert dialog is not None and dialog.isVisible()
+    assert dialog.windowFlags() & Qt.WindowType.Window
+    assert dialog.parent() is None
+    window.application.sendEvent(dialog, QEvent(QEvent.Type.WindowDeactivate))
+    assert dialog.isVisible()
+    window.connect_from_website("http://127.0.0.1:8000")
+    assert window._pairing_dialog is dialog
+    window.connect_from_website("https://talkbuddy.example")
+    assert window._pairing_dialog is dialog
+    assert window.settings.server == "http://127.0.0.1:8000"
+    assert "Another website pairing" in dialog.error.text()
+    assert dialog.paste_button.text() == "Paste"
+    assert dialog.connect_button.text() == "Connect"
+    assert dialog.cancel_button.text() == "Cancel"
+    dialog.code.setText("short")
+    dialog.submit()
+    assert "complete code" in dialog.error.text()
+    dialog.reject()
+    assert window._pairing_dialog is None
+
+
+def test_cancelled_pairing_cannot_reopen_a_stale_desktop_session(native_window, monkeypatch):
+    window = native_window
+    captured = {}
+    def hold(_task, success, *, failure=None):
+        captured["success"] = success
+        captured["failure"] = failure
+        return True
+    monkeypatch.setattr(window, "_run", hold)
+    window.connect_from_website("http://127.0.0.1:8000")
+    dialog = window._pairing_dialog
+    assert dialog is not None
+    dialog.code.setText("x" * 43)
+    dialog.submit()
+    dialog.reject()
+    captured["success"]("Demo")
+    assert window._pairing_dialog is None
+    assert not window.auth.signed_in
+    assert not window.floating.isVisible()
 
 
 def test_floating_selection_sync_and_recording_indicator_without_tray(native_window, monkeypatch):
@@ -69,7 +118,8 @@ def test_floating_selection_sync_and_recording_indicator_without_tray(native_win
     assert native_window.audio_source.currentData() == "system"
     native_window.session.start(authenticated=True, microphone_selected=True)
     native_window.session.capture_started()
-    native_window.floating.set_session(SessionState.LISTENING, capture_active=True, can_start=False)
+    monkeypatch.setattr(type(native_window.auth), "signed_in", property(lambda _: True))
+    native_window._sync_floating()
     monkeypatch.setattr(native_window.tray, "isVisible", lambda: False)
     assert native_window.floating.isVisible()
     native_window._shortcut_toggle_widget()
@@ -335,6 +385,58 @@ def test_microphone_start_stop_and_logout_cleanup(native_window, monkeypatch):
     assert not native_window.auth.signed_in
     assert not native_window._shortcut_start_armed
     assert not native_window.floating.original.toPlainText()
+
+
+@pytest.mark.parametrize("action", ["logout", "quit"])
+def test_window_cancels_socket_startup_before_capture(native_window, monkeypatch, action):
+    from threading import Event
+
+    entered, release = Event(), Event()
+    opened = []
+    class Auth:
+        signed_in = True
+        def sign_out(self):
+            self.signed_in = False
+    class Connection:
+        def __enter__(self):
+            entered.set()
+            assert release.wait(2)
+            return self
+        def close(self):
+            release.set()
+    class Source:
+        kind = "microphone"
+        def __init__(self, device):
+            pass
+        def run(self, *_args, **_kwargs):
+            opened.append(True)
+    native_window.auth = Auth()
+    native_window.backend.translation = lambda *_args, **_kwargs: Connection()
+    monkeypatch.setattr(window_module, "MicrophoneSource", Source)
+    mic = AudioDevice(4, "Physical microphone", 1, 0, 48000)
+    native_window.devices = DeviceSnapshot((mic,), (), 4, None)
+    native_window.microphone.addItem("Physical microphone", 4)
+    native_window.microphone.setCurrentIndex(native_window.microphone.findData(4))
+    native_window._update_auth_display()
+    native_window.start_session()
+    worker = native_window.live_worker
+    assert worker is not None and entered.wait(2)
+    loop = QEventLoop()
+    finished = []
+    worker.finished.connect(lambda: finished.append(True))
+    worker.finished.connect(loop.quit)
+    if action == "logout":
+        native_window.sign_out()
+    else:
+        native_window.request_quit()
+    if worker.isRunning():
+        QTimer.singleShot(3000, loop.quit)
+        loop.exec()
+    native_window.application.processEvents()
+    assert finished
+    assert native_window.live_worker is None
+    assert not opened
+    assert not native_window.floating.isVisible()
 
 
 def test_global_start_requires_prior_explicit_start(native_window):

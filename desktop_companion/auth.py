@@ -68,7 +68,11 @@ class DesktopAuth:
             response = client.post(f"{origin}/api/desktop/exchange", json={"code": code},
                                    headers={"Origin": origin})
             if response.status_code != 200:
-                raise LiveClientError("Desktop connection expired or was rejected. Try Connect again.")
+                if response.status_code == 401:
+                    raise LiveClientError("This code is invalid, expired, or already used. Generate a new code on the website.")
+                if response.status_code == 429:
+                    raise LiveClientError("Too many pairing attempts. Wait a moment, then generate a new code.")
+                raise LiveClientError("Desktop connection failed. Check the website and try again.")
             data = response.json()
             token, csrf = data.get("session_token"), data.get("csrf_token")
             if not isinstance(token, str) or not isinstance(csrf, str) or len(token) < 32 or len(csrf) != 64:

@@ -7,7 +7,7 @@ import ctypes
 import sys
 
 from PySide6.QtCore import QPoint, QPropertyAnimation, QRect, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent, QPainter, QTextCursor
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QMouseEvent, QPainter, QTextCursor
 from PySide6.QtWidgets import (
     QComboBox, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QPlainTextEdit, QProgressBar, QPushButton,
     QVBoxLayout, QWidget,
@@ -398,13 +398,19 @@ class FloatingCaptions(QWidget):
         self._place_default()
 
     def _place_default(self) -> None:
-        screen = QGuiApplication.primaryScreen()
+        # First use follows the monitor under the pointer. Explicitly dragged
+        # coordinates remain authoritative on later shows.
+        screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         if screen is None:
             return
         bounds = screen.availableGeometry()
         x = bounds.left() + (bounds.width() - self.width()) // 2
         y = bounds.top() + 24 if self._settings.caption_position == "top" else bounds.bottom() - self.height() - 24
         self.move(clamp_position(QPoint(x, y), self.size(), bounds))
+
+    def place_on_active_monitor(self) -> None:
+        """Position a never-dragged widget when it is first shown."""
+        self._place_default()
 
     def ensure_visible(self) -> None:
         screens = QGuiApplication.screens()

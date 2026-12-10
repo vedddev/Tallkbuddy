@@ -17,12 +17,13 @@ function PageMetadata() {
   const { pathname } = useLocation()
   useEffect(() => {
     const landing = pathname === '/'
-    document.title = landing ? 'TalkBuddy — Speak your language. Connect with the world.' : `${pathname === '/dashboard' ? 'Dashboard' : pathname === '/login' ? 'Sign In' : pathname === '/register' ? 'Create Account' : 'Workspace'} | TalkBuddy`
+    const docs = pathname === '/docs' || pathname.startsWith('/docs/')
+    document.title = landing ? 'TalkBuddy — Speak your language. Connect with the world.' : docs ? 'Documentation | TalkBuddy' : `${pathname === '/dashboard' ? 'Dashboard' : pathname === '/login' ? 'Sign In' : pathname === '/register' ? 'Create Account' : 'Workspace'} | TalkBuddy`
     const values = [
-      ['meta[name="description"]', landing ? 'Translate conversations in real time, understand multilingual meetings, and communicate naturally with AI-powered interpretation.' : 'Your private TalkBuddy translation workspace.'],
-      ['meta[name="robots"]', landing ? 'index,follow' : 'noindex,nofollow'],
-      ['meta[property="og:title"]', landing ? 'TalkBuddy — Speak your language. Connect with the world.' : 'TalkBuddy workspace'],
-      ['meta[property="og:description"]', landing ? 'Translate conversations, follow multilingual meetings, and hear local interpretation where a compatible voice is available.' : 'Your private TalkBuddy translation workspace.'],
+      ['meta[name="description"]', landing ? 'Translate conversations in real time, understand multilingual meetings, and communicate naturally with AI-powered interpretation.' : docs ? 'Practical TalkBuddy guides for interpretation, captions, privacy, and troubleshooting.' : 'Your private TalkBuddy translation workspace.'],
+      ['meta[name="robots"]', landing || docs ? 'index,follow' : 'noindex,nofollow'],
+      ['meta[property="og:title"]', landing ? 'TalkBuddy — Speak your language. Connect with the world.' : docs ? 'TalkBuddy Documentation' : 'TalkBuddy workspace'],
+      ['meta[property="og:description"]', landing ? 'Translate conversations, follow multilingual meetings, and hear local interpretation where a compatible voice is available.' : docs ? 'Find practical guides to TalkBuddy interpretation, captions, and privacy.' : 'Your private TalkBuddy translation workspace.'],
     ] as const
     values.forEach(([selector, content]) => document.querySelector<HTMLMetaElement>(selector)?.setAttribute('content', content))
   }, [pathname])
@@ -41,6 +42,7 @@ const GlossaryPage = lazy(() => import('./pages/GlossaryPage').then((module) => 
 const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage').then((module) => ({ default: module.DiagnosticsPage })))
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then((module) => ({ default: module.HelpPage })))
+const DocumentationPage = lazy(() => import('./pages/DocumentationPage').then((module) => ({ default: module.DocumentationPage })))
 
 function PrivateLayout() {
   const { user, loading } = useAuth()
@@ -61,6 +63,8 @@ function createRouter() {
   return createBrowserRouter(createRoutesFromElements(<>
     <Route element={<RootLayout />}>
     <Route path="/" element={<LandingPage />} />
+    <Route path="/docs" element={<Suspense fallback={<LoadingState label="Loading documentation..." />}><DocumentationPage /></Suspense>} />
+    <Route path="/docs/:slug" element={<Suspense fallback={<LoadingState label="Loading documentation..." />}><DocumentationPage /></Suspense>} />
     <Route path="/login" element={<AuthPage mode="login" />} />
     <Route path="/register" element={<AuthPage mode="register" />} />
     <Route element={<PrivateLayout />}>
