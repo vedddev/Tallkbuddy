@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from pathlib import Path
 from time import perf_counter
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -12,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.requests import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.ai.service import AIProviderTimeout, AIServiceError
@@ -37,6 +38,8 @@ from app.history.service import HistoryError
 from app.glossary.service import GlossaryError
 from app.ws.limits import ConnectionRegistry
 from app.ws.translate import router as websocket_router
+from app.api.ws_ticket import router as ws_ticket_router
+from app.ws.tickets import WebSocketTickets
 
 
 @asynccontextmanager
@@ -57,7 +60,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings.validate_deployment()
     configure_logging(settings.log_level)
 
-    application = FastAPI(title=settings.app_name, lifespan=lifespan)
+    frontend_dir = Path(settings.frontend_dist_dir).resolve() if settings.frontend_dist_dir else None
+    if frontend_dir and not (frontend_dir / "index.html").is_file():
+        raise RuntimeError("FRONTEND_DIST_DIR must contain index.html")
+    application = FastAPI(title=settings.app_name, lifespan=lifespan,
+                          docs_url=None if frontend_dir else "/docs",
+                          redoc_url=None if frontend_dir else "/redoc")
     application.state.settings = settings
     application.state.metrics = OperationalMetrics(
         settings.diagnostics_max_samples, settings.diagnostics_sample_window_seconds,
@@ -79,6 +87,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.desktop_authorization = DesktopAuthorizationCodes()
     application.state.desktop_command_limiter = SlidingWindowRateLimiter(30, 60)
     application.state.desktop_exchange_limiter = SlidingWindowRateLimiter(10, 60)
+    application.state.ws_tickets = WebSocketTickets()
+    application.state.ws_ticket_slots = asyncio.Semaphore(16)
+    application.state.ws_ticket_limiter = SlidingWindowRateLimiter(30, 60)
 
     @application.middleware("http")
     async def observe_http(request: Request, call_next):
@@ -154,10 +165,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # is already checked by validate_deployment() above.
         application.add_middleware(
             TrustedHostMiddleware,
-            allowed_hosts=[urlsplit(settings.public_origin).hostname],
+            allowed_hosts=list(dict.fromkeys(filter(None, [
+                urlsplit(settings.public_origin).hostname,
+                urlsplit(settings.backend_origin).hostname if settings.backend_origin else None,
+            ]))),
             www_redirect=False,
         )
     application.include_router(health_router, prefix="/api")
+    application.include_router(ws_ticket_router, prefix="/api")
     application.include_router(diagnostics_router, prefix="/api")
     application.include_router(desktop_router, prefix="/api")
     application.include_router(auth_router, prefix="/api")
@@ -168,6 +183,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(translation_sessions_router, prefix="/api")
     application.include_router(history_router, prefix="/api")
     application.include_router(websocket_router)
+
+    if frontend_dir:
+        @application.get("/{path:path}", include_in_schema=False)
+        async def frontend_page(path: str):
+            # Serve built assets as files; SPA paths resolve to index.html.
+            # Missing assets and API routes must never return a fake 200 page.
+            candidate = (frontend_dir / path).resolve()
+            if path.startswith(("api/", "ws/")) or path in {"api", "ws"}:
+                return JSONResponse(status_code=404, content={"detail": "Not found"})
+            if not candidate.is_relative_to(frontend_dir):
+                return JSONResponse(status_code=404, content={"detail": "Not found"})
+            if candidate.is_file():
+                return FileResponse(candidate)
+            if path.startswith("assets/") or "." in Path(path).name:
+                return JSONResponse(status_code=404, content={"detail": "Not found"})
+            return FileResponse(frontend_dir / "index.html")
 
     logging.getLogger(__name__).info(
         "TalkBuddy API initialized (%s); Groq translation model=%s",

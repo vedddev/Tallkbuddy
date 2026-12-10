@@ -472,16 +472,44 @@ async def translate_websocket(
         return
 
     token = websocket.cookies.get(SESSION_COOKIE_NAME)
+    ticket_identity = None
     if not token:
-        await _close(websocket, 1008)
-        return
+        if not settings.ws_ticket_enabled:
+            await _close(websocket, 1008)
+            return
+        # A browser session cookie belongs to the Vercel origin. Authenticate a
+        # direct Render WSS connection with a one-use ticket in the first frame.
+        # Never accept audio or start provider work before this succeeds.
+        slots = websocket.app.state.ws_ticket_slots
+        try:
+            await asyncio.wait_for(slots.acquire(), timeout=0.1)
+        except TimeoutError:
+            await _close(websocket, 1013)
+            return
+        try:
+            await websocket.accept()
+            try:
+                raw = await asyncio.wait_for(websocket.receive_text(), timeout=5.0)
+                payload = json.loads(raw) if len(raw.encode("utf-8")) <= settings.ws_max_control_bytes else None
+            except (TimeoutError, WebSocketDisconnect, ValueError):
+                payload = None
+            if not isinstance(payload, dict) or set(payload) != {"type", "ticket"} or payload.get("type") != "authenticate":
+                await _close(websocket, 1008)
+                return
+            ticket_identity = websocket.app.state.ws_tickets.consume(payload.get("ticket"))
+            if not ticket_identity:
+                await _close(websocket, 1008)
+                return
+            token = ticket_identity.session_token
+        finally:
+            slots.release()
     try:
         user_id = await _active_user_id(db, token)
     except Exception as exc:
         logger.warning("WebSocket authentication lookup failed (%s)", type(exc).__name__)
         await _close(websocket, 1011)
         return
-    if user_id is None:
+    if user_id is None or (ticket_identity and str(user_id) != ticket_identity.user_id):
         await _close(websocket, 1008)
         return
 
@@ -499,7 +527,8 @@ async def translate_websocket(
     auth_lock = asyncio.Lock()
 
     try:
-        await websocket.accept()
+        if websocket.application_state.name != "CONNECTED":
+            await websocket.accept()
         start: StartMessage | None = None
         service: AIService | None = None
         chunk_id = 0

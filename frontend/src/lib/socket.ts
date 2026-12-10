@@ -1,4 +1,4 @@
-import { apiBase } from './api'
+import { apiBase, apiRequest } from './api'
 import type { CaptureTiming, SocketRoundTripTiming } from './latency'
 import type { Language, SocketMessage, SourceLanguage } from './types'
 
@@ -26,6 +26,18 @@ export function socketUrl(base = apiBase): string {
   return url.toString()
 }
 
+const configuredWsOrigin = import.meta.env.VITE_WS_ORIGIN?.trim()
+export function resolveWebSocketOrigin(configured: string | undefined, pageOrigin: string, production: boolean): string {
+  if (!configured) return pageOrigin
+  const parsed = new URL(configured)
+  if (production && (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash ||
+      ['localhost', '127.0.0.1', '0.0.0.0'].includes(parsed.hostname))) {
+    throw new Error('Production WebSocket origin must be one HTTPS origin')
+  }
+  return parsed.origin
+}
+const wsOrigin = resolveWebSocketOrigin(configuredWsOrigin, window.location.origin, import.meta.env.PROD)
+
 /** Describe only the standardized close code; never render an untrusted reason. */
 export function socketCloseMessage(code: number): string {
   if (code === 1008) return 'Your session expired. Sign in again.'
@@ -48,6 +60,8 @@ export class TranslationSocket {
   private speechFallbackUsed = false
   private interimEnabled = false
   private interimInFlight: { phraseId: string; revision: number; speechStartAtMs: number | null } | null = null
+  private connectGeneration = 0
+  private ticketAbort: AbortController | null = null
 
   constructor(private callbacks: Callbacks) {}
 
@@ -72,11 +86,32 @@ export class TranslationSocket {
 
   async connect(config: SocketConfig): Promise<void> {
     this.close()
+    const generation = this.connectGeneration
     this.speechFallbackUsed = false
     this.interimEnabled = false
     this.config = config
     this.intentionalClose = false
-    const socket = new WebSocket(socketUrl())
+    let ticket: string | null = null
+    if (new URL(wsOrigin).origin !== apiBase) {
+      const controller = new AbortController()
+      this.ticketAbort = controller
+      // Render Free may need to wake after idle; still bound the authorization wait.
+      const deadline = window.setTimeout(() => controller.abort(), 75_000)
+      let authorization: { ticket: string; expires_in: number }
+      try {
+        authorization = await apiRequest<{ ticket: string; expires_in: number }>('/api/ws-ticket', { method: 'POST', signal: controller.signal })
+      } catch (error) {
+        if (generation !== this.connectGeneration) throw new Error('Connection cancelled.')
+        if (controller.signal.aborted) throw new Error('Translation server took too long to wake. Try connecting again.')
+        throw error
+      } finally {
+        window.clearTimeout(deadline)
+        if (this.ticketAbort === controller) this.ticketAbort = null
+      }
+      if (generation !== this.connectGeneration) throw new Error('Connection cancelled.')
+      ticket = authorization.ticket
+    }
+    const socket = new WebSocket(socketUrl(wsOrigin))
     this.socket = socket
     await new Promise<void>((resolve, reject) => {
       const timeout = window.setTimeout(() => { socket.close(); reject(new Error('Connection timed out. Try again.')) }, 10_000)
@@ -97,7 +132,10 @@ export class TranslationSocket {
           ...(config.save_history ? { session_id: config.session_id } : {}),
         }))
       }
-      socket.onopen = () => sendStart(Boolean(config.synthesize_speech))
+      socket.onopen = () => {
+        if (ticket) socket.send(JSON.stringify({ type: 'authenticate', ticket }))
+        sendStart(Boolean(config.synthesize_speech))
+      }
       socket.onmessage = (event) => {
         if (this.socket !== socket) return
         const receivedAtMs = performance.now()
@@ -235,6 +273,9 @@ export class TranslationSocket {
   }
 
   close(): void {
+    this.connectGeneration += 1
+    this.ticketAbort?.abort()
+    this.ticketAbort = null
     this.intentionalClose = true
     this.stopHeartbeat()
     this.interimEnabled = false
