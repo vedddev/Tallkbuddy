@@ -8,12 +8,18 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD privately before starting Compose}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 3s
       retries: 5
     restart: unless-stopped
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
   backend:
     build:
       context: .
@@ -24,6 +30,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - edge
+      - data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready', timeout=4).close()"]
       interval: 20s
@@ -32,6 +41,10 @@ services:
     stop_grace_period: 30s
     init: true
     restart: unless-stopped
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
   frontend:
     build:
       context: .
@@ -39,6 +52,8 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    networks:
+      - edge
     ports:
       - "127.0.0.1:${TALKBUDDY_HTTP_PORT:-8080}:8080"
     healthcheck:
@@ -47,5 +62,13 @@ services:
       timeout: 5s
       retries: 3
     restart: unless-stopped
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+networks:
+  edge:
+  data:
+    internal: true
 volumes:
   postgres_data:

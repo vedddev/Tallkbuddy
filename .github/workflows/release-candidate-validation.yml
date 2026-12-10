@@ -26,6 +26,22 @@ jobs:
           python -m pip install -r backend/requirements.txt
           cd backend
           python -m pytest -q tests/test_websocket.py
+      - name: Validate private staging TLS proxy syntax with disposable certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          sed 's/STAGING_HOST/staging.ci.example/g' docs/staging-nginx.conf.example > "$scratch/staging.conf"
+          printf 'allow 127.0.0.1/32;\n' > "$scratch/allowlist.conf"
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
+            -subj '/CN=staging.ci.example' -keyout "$scratch/privkey.pem" \
+            -out "$scratch/fullchain.pem" >/dev/null 2>&1
+          docker run --rm \
+            -v "$scratch/staging.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$scratch/allowlist.conf:/etc/nginx/talkbuddy-staging-allowlist.conf:ro" \
+            -v "$scratch:/etc/letsencrypt/live/staging.ci.example:ro" \
+            nginx:1.27-alpine nginx -t
       - name: Build and verify disposable Compose stack
         shell: bash
         run: |

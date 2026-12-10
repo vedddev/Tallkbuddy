@@ -99,6 +99,17 @@ def test_registration_persists_argon2id_hash_and_hides_it(auth_harness: AuthHarn
     asyncio.run(check_hash())
 
 
+def test_closing_registration_preserves_existing_account_login(auth_harness: AuthHarness) -> None:
+    auth_harness.register()
+    auth_harness.client.app.state.settings.auth_registration_enabled = False
+    blocked = auth_harness.client.post("/api/auth/register", json={
+        "name": "Another Tester", "email": "another@example.com", "password": "long-enough-password",
+    })
+    assert blocked.status_code == 403
+    auth_harness.login()
+    assert auth_harness.client.get("/api/auth/me").status_code == 200
+
+
 def test_duplicate_email_registration_returns_conflict(auth_harness: AuthHarness) -> None:
     auth_harness.register()
     response = auth_harness.client.post("/api/auth/register", json=VALID_USER)
@@ -246,7 +257,8 @@ def test_development_cookie_attributes(auth_harness: AuthHarness) -> None:
 
 def test_production_cookie_is_secure_and_samesite_is_configurable(auth_harness: AuthHarness) -> None:
     auth_harness.client.app.state.settings = Settings(
-        app_env="production", auth_cookie_secure=False, auth_cookie_samesite="strict"
+        app_env="production", auth_cookie_secure=False, auth_cookie_samesite="strict",
+        auth_registration_enabled=True,
     )
     auth_harness.register()
     response = auth_harness.client.post(

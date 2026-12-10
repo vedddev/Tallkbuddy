@@ -1,9 +1,10 @@
 """Non-sensitive desktop preferences; credentials are never persisted here."""
 
 from dataclasses import dataclass, replace
+import sys
 from typing import Any, Protocol
 
-from desktop_bridge.live_client import language_code, server_origin
+from desktop_bridge.live_client import LiveClientError, language_code, server_origin
 from desktop_companion.activity_detection import SUPPORTED_APPS
 from desktop_companion.shortcut_config import ACTION_NAMES, DEFAULT_SHORTCUTS, validate_shortcuts
 
@@ -41,8 +42,8 @@ class CompanionSettings:
     detection_apps: tuple[str, ...] = SUPPORTED_APPS
     detection_cooldown_seconds: int = 300
 
-    def validated(self) -> "CompanionSettings":
-        server = server_origin(self.server)
+    def validated(self, *, allow_unconfigured: bool = False) -> "CompanionSettings":
+        server = "" if allow_unconfigured and not self.server else server_origin(self.server)
         source = language_code(self.source, allow_auto=True)
         target = language_code(self.target)
         if self.audio_source not in {"microphone", "system"}:
@@ -74,9 +75,12 @@ class CompanionSettings:
 
     @classmethod
     def from_store(cls, store: SettingsStore) -> "CompanionSettings":
+        # A portable build must ask for its backend origin; local source runs keep
+        # the development loopback convenience without bundling it as a default.
+        default_server = "" if getattr(sys, "frozen", False) else cls.server
         try:
             return cls(
-                server=str(store.value("server", cls.server)),
+                server=str(store.value("server", default_server)),
                 source=str(store.value("source", cls.source)),
                 target=str(store.value("target", cls.target)),
                 audio_source=str(store.value("audio_source", cls.audio_source)),
@@ -100,9 +104,9 @@ class CompanionSettings:
                 detection_apps=tuple(app for app in SUPPORTED_APPS
                                      if str(store.value(f"detect_{app}", "true")).lower() == "true"),
                 detection_cooldown_seconds=int(store.value("detection_cooldown_seconds", 300)),
-            ).validated()
-        except (ValueError, TypeError):
-            return cls()
+            ).validated(allow_unconfigured=True)
+        except (ValueError, TypeError, LiveClientError):
+            return replace(cls(), server=default_server)
 
     def save(self, store: SettingsStore) -> None:
         value = self.validated()

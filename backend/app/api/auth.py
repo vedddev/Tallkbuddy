@@ -61,6 +61,11 @@ def limit_registration(request: Request) -> None:
     _check_rate_limit(request, "register")
 
 
+def require_registration_enabled(request: Request) -> None:
+    if not request.app.state.settings.registration_enabled:
+        raise HTTPException(status_code=403, detail="Registration is closed")
+
+
 def limit_login(request: Request) -> None:
     _check_rate_limit(request, "login")
 
@@ -81,7 +86,8 @@ def _set_auth_cookies(response: Response, token: str, settings: Settings) -> Non
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_trusted_origin), Depends(require_json_body), Depends(limit_registration)],
+    dependencies=[Depends(require_trusted_origin), Depends(require_registration_enabled),
+                  Depends(require_json_body), Depends(limit_registration)],
 )
 async def register(
     payload: RegistrationRequest,

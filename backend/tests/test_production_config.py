@@ -92,3 +92,14 @@ def test_production_http_origin_and_cors_reject_forged_host() -> None:
     assert trusted.status_code == 400
     assert preflight.status_code == 400
     assert host_only.status_code == 400
+
+
+@pytest.mark.parametrize("override", [{}, {"auth_registration_enabled": False}])
+def test_closed_registration_rejects_before_database_dependency(override: dict[str, object]) -> None:
+    application = create_app(settings(**override))
+    with TestClient(application, base_url="https://talkbuddy.example") as client:
+        response = client.post("/api/auth/register", json={
+            "name": "Tester", "email": "tester@example.com", "password": "test-password-long-enough",
+        })
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Registration is closed"}

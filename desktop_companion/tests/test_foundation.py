@@ -14,6 +14,7 @@ from desktop_companion.backend import BackendConnectionFactory
 from desktop_companion.devices import device_label, discover_devices
 from desktop_companion.session import SessionController, SessionState, SessionTransitionError
 from desktop_companion.settings import CompanionSettings
+import desktop_companion.settings as companion_settings_module
 from desktop_companion.tray_model import tray_actions
 
 
@@ -40,6 +41,16 @@ def test_settings_default_privacy_and_non_sensitive_persistence() -> None:
     assert "microphone_index" not in store.items and "output_index" not in store.items
     with pytest.raises(ValueError, match="history"):
         replace(value, save_history=True).validated()
+
+
+def test_portable_build_has_no_development_backend_default(monkeypatch) -> None:
+    monkeypatch.setattr(companion_settings_module.sys, "frozen", True, raising=False)
+    store = Store()
+    assert CompanionSettings.from_store(store).server == ""
+    with pytest.raises(LiveClientError):
+        CompanionSettings.from_store(store).validated()
+    store.setValue("server", "https://staging.example")
+    assert CompanionSettings.from_store(store).server == "https://staging.example"
 
 
 @pytest.mark.parametrize("server", ["http://remote.example", "https://user:pass@remote.example", "https://remote.example/path"])

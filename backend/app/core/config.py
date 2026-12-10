@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     auth_session_days: int = Field(default=7, ge=1, le=30)
     auth_login_rate_limit: int = Field(default=10, ge=1)
     auth_register_rate_limit: int = Field(default=5, ge=1)
+    auth_registration_enabled: bool | None = None
     auth_rate_window_seconds: int = Field(default=60, ge=1)
     auth_cookie_secure: bool | None = None
     auth_cookie_samesite: Literal["lax", "strict"] = "lax"
@@ -88,6 +89,11 @@ class Settings(BaseSettings):
         """Require HTTPS cookies in production while allowing local HTTP development."""
 
         return self.app_env == "production" or self.auth_cookie_secure is True
+
+    @property
+    def registration_enabled(self) -> bool:
+        """Keep development signup while production is closed unless opted in."""
+        return self.auth_registration_enabled if self.auth_registration_enabled is not None else self.app_env != "production"
 
     @property
     def allowed_origins(self) -> list[str]:
