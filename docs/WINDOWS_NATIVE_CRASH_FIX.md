@@ -18,8 +18,16 @@ The tests now cover duplicate Stop during blocked socket startup, Stop while the
 
 Local Windows target test: 1 passed with `python -X faulthandler -m pytest -vv -s desktop_companion/tests/test_live_pipeline.py::test_stop_during_socket_startup_never_opens_capture`. The same target passed **20 separate Python processes**. The complete test file passed **16 tests** after the added cases; window startup logout/quit tests passed **2 cases**. Full desktop and bridge suite: **141 passed**. Backend: **307 passed, 2 skipped**. Frontend: **220 passed** with two workers. TypeScript typecheck, frontend production build, and `git diff --check` passed. The requested three consecutive hosted Windows results are recorded below once available.
 
-The previous hosted Windows success is **one** passing run, not three consecutive runs for this change. Do not mark this P0 crash resolved until three new consecutive hosted Windows runs pass on the reviewed fix. These tests use mock sockets and audio sources and do not verify physical microphone, WASAPI, or paid provider behavior.
+These tests use mock sockets and audio sources and do not verify physical microphone, WASAPI, or paid provider behavior.
 
 ## Hosted Windows follow-up
 
-Pending. The workflow is manual and must be dispatched on the pushed fix revision. Record each run ID, commit, desktop test result, audit result, and package smoke result here. No merge or deployment follows automatically.
+The focused fix was committed as `b994068` and pushed to `feature/phase20-glossary`. [Push CI 48473366227](https://github.com/vedddev/Tallkbuddy/actions/runs/48473366227) and [PR CI 48473371445](https://github.com/vedddev/Tallkbuddy/actions/runs/48473371445) passed. The manual Windows portable workflow completed three consecutive runs, numbered 6, 7, and 8, on the same commit:
+
+| Run | Desktop and bridge tests | Dependency audit | Package build and extracted smoke |
+| --- | --- | --- | --- |
+| [48473427252](https://github.com/vedddev/Tallkbuddy/actions/runs/48473427252) | 141 passed | No known vulnerabilities | Passed |
+| [48473755707](https://github.com/vedddev/Tallkbuddy/actions/runs/48473755707) | 141 passed | No known vulnerabilities | Passed |
+| [48473758945](https://github.com/vedddev/Tallkbuddy/actions/runs/48473758945) | 141 passed | No known vulnerabilities | Passed |
+
+No access violation occurred in these runs. This meets the requested hosted repeatability gate for the test scenario; it does not establish a definitive Shiboken C++ cause or prove that every native Qt race is impossible. No package was downloaded locally, no real-device capture or paid provider request occurred, and no merge or deployment followed.
