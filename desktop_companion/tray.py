@@ -6,9 +6,10 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from desktop_companion.session import SessionState
 from desktop_companion.tray_model import tray_actions
+from desktop_companion.palette import SKY_PRIMARY
 
 
-def app_icon(color: str = "#8B5CF6") -> QIcon:
+def app_icon(color: str = SKY_PRIMARY) -> QIcon:
     image = QPixmap(32, 32)
     image.fill(QColor(0, 0, 0, 0))
     painter = QPainter(image)
@@ -67,5 +68,5 @@ class CompanionTray(QSystemTrayIcon):
         self.resume_action.setEnabled(policy.resume)
         color = ("#EF4444" if state in {SessionState.LISTENING, SessionState.PROCESSING}
                  else "#F59E0B" if state in {SessionState.CONNECTING, SessionState.PAUSED, SessionState.STOPPING}
-                 else "#8B5CF6")
+                 else SKY_PRIMARY)
         self.setIcon(app_icon(color))

@@ -3,6 +3,8 @@
 from pathlib import Path
 import struct
 
+from desktop_companion.palette import SKY_PRIMARY
+
 
 def create_icon(path: Path) -> None:
     from PySide6.QtCore import QByteArray, QBuffer, QIODevice, Qt
@@ -14,7 +16,7 @@ def create_icon(path: Path) -> None:
         image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(image)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setBrush(QColor("#8B5CF6"))
+        painter.setBrush(QColor(SKY_PRIMARY))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(0, 0, size, size, size * .23, size * .23)
         painter.setPen(QPen(QColor("#0F0F15"), max(2, size // 12), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))

@@ -9,6 +9,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from desktop_companion.activity_detection import Activity, ActivityKind
+from desktop_companion.palette import accent_for_theme
 
 
 NAMES = {"teams": "Microsoft Teams", "zoom": "Zoom", "meet": "Google Meet",
@@ -109,11 +110,12 @@ class ActivityNotice(QWidget):
         dark = theme == "dark"
         surface, text, muted, border = (("#181820", "#F4F4F5", "#A1A1AA", "#353543") if dark else
                                         ("#FFFFFF", "#20202A", "#595967", "#D9D9E3"))
+        accent = accent_for_theme(theme)
         self.setStyleSheet(f"""
             QFrame#activityPanel {{ background: {surface}; color: {text}; border: 1px solid {border}; border-radius: 14px; }}
             QLabel {{ color: {text}; background: transparent; border: 0; }}
             QPushButton {{ color: {text}; background: transparent; border: 1px solid {border}; border-radius: 7px; padding: 5px; }}
-            QPushButton:hover {{ border-color: #8B5CF6; }}
+            QPushButton:hover {{ border-color: {accent}; }}
             QPushButton:disabled {{ color: {muted}; }}
         """)
 

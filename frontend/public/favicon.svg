@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="TalkBuddy">
-  <rect width="64" height="64" rx="15" fill="#8B5CF6"/>
+  <rect width="64" height="64" rx="15" fill="#38BDF8"/>
   <g fill="none" stroke="#0F0F15" stroke-linecap="round" stroke-width="5">
     <path d="M11 29v6M21 20v24M32 13v38M43 23v18M53 29v6"/>
   </g>

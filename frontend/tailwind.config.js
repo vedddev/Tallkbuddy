@@ -15,8 +15,9 @@ export default {
         muted: 'var(--color-muted)',
         ink: '#161f22',
         cream: '#f7f7f2',
-        mint: '#0f8c75',
-        lime: '#c8f271',
+        // Legacy utility names used by the text translator; values come from theme tokens.
+        mint: 'rgb(var(--brand-deep-rgb) / <alpha-value>)',
+        lime: 'rgb(var(--brand-highlight-rgb) / <alpha-value>)',
       },
       fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui'] },
       boxShadow: { soft: '0 18px 60px -28px rgba(15, 35, 31, .26)' },

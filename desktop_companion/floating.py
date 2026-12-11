@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from desktop_companion.session import SessionState
 from desktop_companion.settings import CompanionSettings
+from desktop_companion.palette import SKY_PRIMARY, accent_for_theme
 
 
 ACTIVE_STATES = {SessionState.CONNECTING, SessionState.LISTENING, SessionState.PROCESSING,
@@ -80,6 +81,7 @@ class AudioWaveform(QWidget):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.level = 0.0
+        self._accent = SKY_PRIMARY
         self.setFixedSize(30, 24)
         self.setAccessibleName("Measured audio activity")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -88,11 +90,15 @@ class AudioWaveform(QWidget):
         self.level = max(0.0, min(1.0, level))
         self.update()
 
+    def set_theme(self, theme: str) -> None:
+        self._accent = accent_for_theme(theme)
+        self.update()
+
     def paintEvent(self, event) -> None:  # type: ignore[override]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#8B5CF6"))
+        painter.setBrush(QColor(self._accent))
         heights = (0.45, 0.75, 1.0, 0.65, 0.9)
         for index, factor in enumerate(heights):
             height = 3 + round(self.level * factor * 18)
@@ -245,6 +251,7 @@ class FloatingCaptions(QWidget):
 
     def apply_settings(self, settings: CompanionSettings) -> None:
         self._settings = settings
+        self.waveform.set_theme(settings.theme)
         self.setWindowOpacity(settings.caption_opacity)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, settings.always_on_top)
         self.original.setStyleSheet(f"font-size: {settings.caption_font_size}pt;")
@@ -264,18 +271,19 @@ class FloatingCaptions(QWidget):
         muted = "#A1A1AA" if dark else "#595967"
         border = "#353543" if dark else "#D9D9E3"
         raised = "#252531" if dark else "#F0F0F5"
+        accent = accent_for_theme(theme)
         return f"""
         QWidget#floatingWindow {{ background: transparent; color: {text}; }}
         QFrame#floatSurface {{ background: {surface}; border: 1px solid {border}; border-radius: 24px; }}
         QLabel {{ background: transparent; color: {text}; }}
         QPlainTextEdit {{ background: {raised}; color: {text}; border: 1px solid {border}; border-radius: 9px; padding: 6px; }}
         QPushButton {{ background: {raised}; color: {text}; border: 1px solid {border}; border-radius: 10px; min-height: 24px; padding: 2px 7px; }}
-        QPushButton:hover {{ border-color: #8B5CF6; }}
+        QPushButton:hover {{ border-color: {accent}; }}
         QPushButton:disabled {{ color: {muted}; }}
         QComboBox {{ background: {raised}; color: {text}; border: 1px solid {border}; border-radius: 8px; padding: 4px; min-height: 24px; }}
         QComboBox::drop-down {{ border: 0; width: 18px; }}
         QProgressBar {{ background: {border}; border: 0; border-radius: 2px; }}
-        QProgressBar::chunk {{ background: #8B5CF6; border-radius: 2px; }}
+        QProgressBar::chunk {{ background: {accent}; border-radius: 2px; }}
         """
 
     def set_session(self, state: SessionState, *, capture_active: bool, can_start: bool) -> None:
@@ -298,7 +306,7 @@ class FloatingCaptions(QWidget):
         self.status.setToolTip(self._status_detail or state.value.capitalize())
         self.indicator.setText("●" if capture_active else "◉" if self._source_kind == "microphone" else "▣")
         color = "#EF4444" if capture_active and state != SessionState.PAUSED else (
-            "#F59E0B" if state in {SessionState.PAUSED, SessionState.CONNECTING, SessionState.STOPPING} else "#8B5CF6")
+            "#F59E0B" if state in {SessionState.PAUSED, SessionState.CONNECTING, SessionState.STOPPING} else accent_for_theme(self._settings.theme))
         self.indicator.setStyleSheet(f"color: {color}; font-size: 14pt;")
         self.indicator.setToolTip("Recording" if capture_active and state != SessionState.PAUSED else state.value.capitalize())
         self.start_button.setEnabled(can_start and state not in ACTIVE_STATES)
