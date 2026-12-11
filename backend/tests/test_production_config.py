@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.db.session import get_db_session
 from app.main import create_app
+from app.api.desktop import require_trusted_desktop_origin
 from app.ws.translate import _origin_allowed
 
 
@@ -64,6 +65,35 @@ def test_production_websocket_origin_uses_public_origin_instead_of_host() -> Non
     trusted = SimpleNamespace(headers={"origin": "https://talkbuddy.example", "host": "backend.internal"}, url=SimpleNamespace(scheme="ws"))
     assert _origin_allowed(forged, configured) is False
     assert _origin_allowed(trusted, configured) is True
+
+
+def test_native_backend_origin_requires_cookie_and_exact_configured_origin() -> None:
+    configured = settings(backend_origin="https://backend.example")
+    def socket(origin: str, cookie: str | None):
+        return SimpleNamespace(headers={"origin": origin, "host": "backend.example"},
+                               url=SimpleNamespace(scheme="wss"),
+                               cookies={"talkbuddy_session": cookie} if cookie else {})
+    assert _origin_allowed(socket("https://backend.example", "desktop-session"), configured)
+    assert not _origin_allowed(socket("https://backend.example", None), configured)
+    assert not _origin_allowed(socket("https://evil.example", "desktop-session"), configured)
+    assert not _origin_allowed(socket("http://backend.example", "desktop-session"), configured)
+
+
+def test_direct_native_origin_only_applies_to_desktop_relay() -> None:
+    configured = settings(backend_origin="https://backend.example")
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=configured)),
+                              headers={"origin": "https://backend.example"},
+                              base_url="https://backend.example/")
+    require_trusted_desktop_origin(request)
+    from app.api.auth import require_trusted_origin
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as rejected:
+        require_trusted_origin(request)
+    assert rejected.value.status_code == 403
+    request.headers = {"origin": "https://evil.example"}
+    with pytest.raises(HTTPException) as rejected:
+        require_trusted_desktop_origin(request)
+    assert rejected.value.status_code == 403
 
 
 def test_production_http_origin_and_cors_reject_forged_host() -> None:

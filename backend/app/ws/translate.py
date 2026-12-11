@@ -195,7 +195,13 @@ def _origin_allowed(websocket: WebSocket, settings: Settings) -> bool:
         return False
     own_scheme = "https" if websocket.url.scheme == "wss" else "http"
     own_origin = settings.public_origin if settings.app_env == "production" else f"{own_scheme}://{host}"
-    return origin == own_origin or origin in settings.allowed_origins
+    if origin == own_origin or origin in settings.allowed_origins:
+        return True
+    # Native desktop sessions are host-only on the backend. Browser WSS
+    # tickets must continue to originate from PUBLIC_ORIGIN.
+    return bool(settings.app_env == "production" and settings.backend_origin
+                and origin == settings.backend_origin
+                and websocket.cookies.get(SESSION_COOKIE_NAME))
 
 
 def _parse_start(payload: dict[str, object]) -> tuple[StartMessage | None, str]:

@@ -160,6 +160,6 @@ export function NativeDesktopPanel({ preferences }: { preferences: Preferences |
       {notice && <p role="status" className="text-sm text-muted">{notice}</p>}
       {error && <ErrorMessage message={error} />}
     </Card>
-    <p className="text-xs text-muted">Native status comes from the helper. Native Mode never opens Chrome tab sharing. Browser Tab Mode remains available above.</p>
+    <p className="text-xs text-muted">Native status comes from the helper. Native Mode never opens Chrome tab sharing. System audio uses captions only. Browser voices are available in Browser Tab Mode when a compatible voice is installed; native spoken playback requires optional server speech.</p>
   </section>
 }

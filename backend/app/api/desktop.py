@@ -52,6 +52,15 @@ def checked_source_language(value: str) -> str:
         raise HTTPException(422, detail="Unsupported source language") from exc
 
 
+def require_trusted_desktop_origin(request: Request) -> None:
+    """Allow the native client's direct backend origin only on relay endpoints."""
+    settings = request.app.state.settings
+    if (settings.app_env == "production" and settings.backend_origin
+            and request.headers.get("origin") == settings.backend_origin):
+        return
+    require_trusted_origin(request)
+
+
 class CommandAck(LeaseProof):
     command_id: str = Field(min_length=32, max_length=32)
 
@@ -121,14 +130,14 @@ async def desktop_status(request: Request, response: Response,
     return relay(request).status(str(authenticated.user.id))
 
 
-@router.post("/register", dependencies=WriteAuth)
+@router.post("/register", dependencies=[Depends(require_trusted_desktop_origin)])
 async def desktop_register(request: Request, response: Response,
                            authenticated: AuthenticatedSession = Depends(require_csrf)):
     response.headers["Cache-Control"] = "no-store"
     return safe_call(lambda: relay(request).register(str(authenticated.user.id)))
 
 
-@router.post("/heartbeat", dependencies=WriteAuth)
+@router.post("/heartbeat", dependencies=[Depends(require_trusted_desktop_origin)])
 async def desktop_heartbeat(payload: Heartbeat, request: Request,
                             authenticated: AuthenticatedSession = Depends(require_csrf)):
     try:
@@ -166,14 +175,14 @@ async def desktop_request(payload: CommandRequest, request: Request,
     return {"accepted": True, "command_id": command_id}
 
 
-@router.post("/next", dependencies=WriteAuth)
+@router.post("/next", dependencies=[Depends(require_trusted_desktop_origin)])
 async def desktop_next(payload: LeaseProof, request: Request,
                        authenticated: AuthenticatedSession = Depends(require_csrf)):
     return {"command": safe_call(lambda: relay(request).next(str(authenticated.user.id),
                                                                payload.lease_id, payload.lease_secret))}
 
 
-@router.post("/ack", dependencies=WriteAuth)
+@router.post("/ack", dependencies=[Depends(require_trusted_desktop_origin)])
 async def desktop_ack(payload: CommandAck, request: Request,
                       authenticated: AuthenticatedSession = Depends(require_csrf)):
     safe_call(lambda: relay(request).acknowledge(str(authenticated.user.id), payload.lease_id,
@@ -181,7 +190,7 @@ async def desktop_ack(payload: CommandAck, request: Request,
     return {"ok": True}
 
 
-@router.post("/unregister", dependencies=WriteAuth)
+@router.post("/unregister", dependencies=[Depends(require_trusted_desktop_origin)])
 async def desktop_unregister(payload: LeaseProof, request: Request,
                              authenticated: AuthenticatedSession = Depends(require_csrf)):
     safe_call(lambda: relay(request).unregister(str(authenticated.user.id), payload.lease_id,
