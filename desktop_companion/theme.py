@@ -4,30 +4,31 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QCheckBox
 from PySide6.QtCore import Qt
 
-from desktop_companion.palette import LIGHT_ACCENT, SKY_HOVER, SKY_PRIMARY
+from desktop_companion.palette import palette_for_theme
 
 
 def stylesheet(theme: str) -> str:
-    dark = theme == "dark"
-    bg, surface, raised, border, text, muted, accent = (
-        ("#0F0F15", "#181820", "#20202A", "#30303C", "#F4F4F5", "#A1A1AA", SKY_PRIMARY) if dark else
-        ("#F7F7FA", "#FFFFFF", "#F0F0F5", "#D9D9E3", "#20202A", "#595967", LIGHT_ACCENT)
-    )
+    palette = palette_for_theme(theme)
+    bg, surface, raised, border = palette.background, palette.card, palette.secondary, palette.border
+    text, muted, accent = palette.body, palette.muted, palette.primary
     return f"""
-    QWidget {{ background: {bg}; color: {text}; font-family: 'Segoe UI', 'Inter', sans-serif; font-size: 10pt; }}
+    QWidget {{ background: {bg}; color: {text}; font-family: 'Geist', 'Noto Sans Devanagari', 'Noto Sans JP', 'Segoe UI', sans-serif; font-size: 10pt; }}
     QMainWindow, QDialog {{ background: {bg}; }}
     QLabel#muted {{ color: {muted}; }}
-    QLabel#heading {{ font-size: 19pt; font-weight: 700; }}
+    QLabel#heading {{ color: {palette.heading}; font-size: 19pt; font-weight: 700; }}
     QFrame#card {{ background: {surface}; border: 1px solid {border}; border-radius: 12px; }}
     QWidget#field {{ background: transparent; }}
     QFrame#card QLabel, QFrame#card QCheckBox, QFrame#card QComboBox, QFrame#card QLineEdit {{ background-color: transparent; }}
     QPushButton {{ background: {raised}; border: 1px solid {border}; border-radius: 9px; min-height: 36px; padding: 4px 13px; font-weight: 600; }}
     QPushButton:hover {{ border-color: {accent}; }}
+    QPushButton:pressed {{ background: {palette.sidebar}; }}
     QPushButton:focus, QComboBox:focus, QLineEdit:focus {{ border: 2px solid {accent}; }}
     QPushButton:disabled {{ color: {muted}; }}
-    QPushButton#primary {{ background: {accent}; color: {bg}; border-color: {accent}; }}
+    QPushButton#primary {{ background: {accent}; color: {palette.primary_foreground}; border-color: {accent}; }}
+    QPushButton#primary:hover {{ background: {palette.primary_hover}; }}
+    QPushButton#destructive {{ background: {palette.error}; color: {palette.primary_foreground}; border-color: {palette.error}; }}
     QComboBox, QLineEdit {{ background: {raised}; border: 1px solid {border}; border-radius: 9px; min-height: 36px; padding: 3px 9px; }}
-    QComboBox QAbstractItemView {{ background: {surface}; color: {text}; border: 1px solid {border}; selection-background-color: {accent}; selection-color: {bg}; }}
+    QComboBox QAbstractItemView {{ background: {surface}; color: {text}; border: 1px solid {border}; selection-background-color: {accent}; selection-color: {palette.primary_foreground}; }}
     QToolTip {{ background: {surface}; color: {text}; border: 1px solid {border}; padding: 5px; }}
     QScrollArea {{ border: 0; background: {bg}; }}
     QScrollBar:vertical {{ background: {bg}; width: 8px; margin: 0; }}
@@ -50,13 +51,14 @@ class ToggleSwitch(QCheckBox):
 
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        track = QColor(SKY_HOVER if self.isChecked() else "#595967")
+        palette = palette_for_theme("dark" if self.palette().color(self.backgroundRole()).lightness() < 128 else "light")
+        track = QColor(palette.primary if self.isChecked() else palette.muted)
         if not self.isEnabled():
             track.setAlpha(90)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(track)
         painter.drawRoundedRect(0, 5, 38, 20, 10, 10)
-        painter.setBrush(QColor("#FFFFFF"))
+        painter.setBrush(QColor(palette.primary_foreground if self.isChecked() else palette.card))
         painter.drawEllipse(21 if self.isChecked() else 3, 7, 16, 16)
         option = QStyleOptionButton()
         self.initStyleOption(option)
@@ -64,6 +66,6 @@ class ToggleSwitch(QCheckBox):
         self.style().drawControl(QStyle.ControlElement.CE_CheckBoxLabel, option, painter, self)
         if self.hasFocus():
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QColor(SKY_HOVER))
+            painter.setPen(QColor(palette.primary))
             painter.drawRoundedRect(self.rect().adjusted(0, 1, -1, -2), 6, 6)
         painter.end()

@@ -3,7 +3,7 @@
 from pathlib import Path
 import struct
 
-from desktop_companion.palette import SKY_PRIMARY
+from desktop_companion.palette import SKY_PRIMARY, DARK
 
 
 def create_icon(path: Path) -> None:
@@ -19,7 +19,7 @@ def create_icon(path: Path) -> None:
         painter.setBrush(QColor(SKY_PRIMARY))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(0, 0, size, size, size * .23, size * .23)
-        painter.setPen(QPen(QColor("#0F0F15"), max(2, size // 12), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(QColor(DARK.primary_foreground), max(2, size // 12), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         for x, height in ((.18, .12), (.34, .38), (.5, .65), (.66, .38), (.82, .12)):
             center = size * .5
             painter.drawLine(round(size*x), round(center-size*height/2), round(size*x), round(center+size*height/2))

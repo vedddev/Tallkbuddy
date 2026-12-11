@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from desktop_companion.session import SessionState
 from desktop_companion.tray_model import tray_actions
-from desktop_companion.palette import SKY_PRIMARY
+from desktop_companion.palette import SKY_PRIMARY, DARK
 
 
 def app_icon(color: str = SKY_PRIMARY) -> QIcon:
@@ -17,7 +17,7 @@ def app_icon(color: str = SKY_PRIMARY) -> QIcon:
     painter.setBrush(QColor(color))
     painter.setPen(QColor(color))
     painter.drawEllipse(2, 2, 28, 28)
-    painter.setPen(QColor("#FFFFFF"))
+    painter.setPen(QColor(DARK.primary_foreground))
     painter.drawText(image.rect(), Qt.AlignmentFlag.AlignCenter, "T")
     painter.end()
     return QIcon(image)
@@ -66,7 +66,7 @@ class CompanionTray(QSystemTrayIcon):
         self.stop_action.setEnabled(policy.stop)
         self.pause_action.setEnabled(policy.pause)
         self.resume_action.setEnabled(policy.resume)
-        color = ("#EF4444" if state in {SessionState.LISTENING, SessionState.PROCESSING}
-                 else "#F59E0B" if state in {SessionState.CONNECTING, SessionState.PAUSED, SessionState.STOPPING}
+        color = (DARK.error if state in {SessionState.LISTENING, SessionState.PROCESSING}
+                 else DARK.warning if state in {SessionState.CONNECTING, SessionState.PAUSED, SessionState.STOPPING}
                  else SKY_PRIMARY)
         self.setIcon(app_icon(color))

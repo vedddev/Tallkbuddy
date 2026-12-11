@@ -299,8 +299,8 @@ def test_theme_styles_and_history_remain_safe(native_window):
     dialog.accept_settings()
     assert dialog.value.theme == "light"
     assert dialog.value.save_history is False
-    assert "#F7F7FA" in stylesheet("light")
-    assert "#0F0F15" in stylesheet("dark")
+    assert "#FAFAFA" in stylesheet("light")
+    assert "#09090B" in stylesheet("dark")
 
 
 def test_detection_settings_require_explicit_opt_in(native_window):

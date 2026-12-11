@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from desktop_companion.session import SessionState
 from desktop_companion.settings import CompanionSettings
-from desktop_companion.palette import SKY_PRIMARY, accent_for_theme
+from desktop_companion.palette import SKY_PRIMARY, accent_for_theme, palette_for_theme
 
 
 ACTIVE_STATES = {SessionState.CONNECTING, SessionState.LISTENING, SessionState.PROCESSING,
@@ -265,20 +265,17 @@ class FloatingCaptions(QWidget):
 
     @staticmethod
     def _style(theme: str) -> str:
-        dark = theme == "dark"
-        surface = "#181820" if dark else "#FFFFFF"
-        text = "#F4F4F5" if dark else "#20202A"
-        muted = "#A1A1AA" if dark else "#595967"
-        border = "#353543" if dark else "#D9D9E3"
-        raised = "#252531" if dark else "#F0F0F5"
-        accent = accent_for_theme(theme)
+        palette = palette_for_theme(theme)
+        surface, text, muted, border = palette.card, palette.body, palette.muted, palette.border
+        raised, accent = palette.secondary, palette.primary
         return f"""
-        QWidget#floatingWindow {{ background: transparent; color: {text}; }}
+        QWidget#floatingWindow {{ background: transparent; color: {text}; font-family: 'Geist', 'Noto Sans Devanagari', 'Noto Sans JP', 'Segoe UI', sans-serif; }}
         QFrame#floatSurface {{ background: {surface}; border: 1px solid {border}; border-radius: 24px; }}
         QLabel {{ background: transparent; color: {text}; }}
         QPlainTextEdit {{ background: {raised}; color: {text}; border: 1px solid {border}; border-radius: 9px; padding: 6px; }}
         QPushButton {{ background: {raised}; color: {text}; border: 1px solid {border}; border-radius: 10px; min-height: 24px; padding: 2px 7px; }}
-        QPushButton:hover {{ border-color: {accent}; }}
+        QPushButton:hover {{ border-color: {accent}; background: {palette.sidebar}; }}
+        QPushButton:focus, QComboBox:focus {{ border: 2px solid {accent}; }}
         QPushButton:disabled {{ color: {muted}; }}
         QComboBox {{ background: {raised}; color: {text}; border: 1px solid {border}; border-radius: 8px; padding: 4px; min-height: 24px; }}
         QComboBox::drop-down {{ border: 0; width: 18px; }}
@@ -305,8 +302,9 @@ class FloatingCaptions(QWidget):
         self.status.setText(self._status_detail or labels.get(state, state.value.capitalize()))
         self.status.setToolTip(self._status_detail or state.value.capitalize())
         self.indicator.setText("●" if capture_active else "◉" if self._source_kind == "microphone" else "▣")
-        color = "#EF4444" if capture_active and state != SessionState.PAUSED else (
-            "#F59E0B" if state in {SessionState.PAUSED, SessionState.CONNECTING, SessionState.STOPPING} else accent_for_theme(self._settings.theme))
+        palette = palette_for_theme(self._settings.theme)
+        color = palette.error if capture_active and state != SessionState.PAUSED else (
+            palette.warning if state in {SessionState.PAUSED, SessionState.CONNECTING, SessionState.STOPPING} else palette.primary)
         self.indicator.setStyleSheet(f"color: {color}; font-size: 14pt;")
         self.indicator.setToolTip("Recording" if capture_active and state != SessionState.PAUSED else state.value.capitalize())
         self.start_button.setEnabled(can_start and state not in ACTIVE_STATES)
