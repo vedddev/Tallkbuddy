@@ -84,6 +84,8 @@ def safe_call(callback):
 async def desktop_authorize(request: Request, response: Response,
                             authenticated: AuthenticatedSession = Depends(require_csrf)):
     """Browser issues a single-use code; no session token enters the launch URI."""
+    if authenticated.session.parent_session_id is not None:
+        raise HTTPException(403, detail="Desktop sessions cannot authorize another desktop session")
     response.headers["Cache-Control"] = "no-store"
     try:
         code = request.app.state.desktop_authorization.issue(
@@ -110,15 +112,17 @@ async def desktop_exchange(payload: ExchangeRequest, request: Request, response:
         select(UserSession, User).join(User, UserSession.user_id == User.id).where(
             UserSession.id == UUID(pending.browser_session_id),
             UserSession.user_id == UUID(pending.user_id),
+            UserSession.parent_session_id.is_(None),
             UserSession.revoked_at.is_(None),
             UserSession.expires_at > datetime.now(timezone.utc),
             User.is_active.is_(True),
-        ))
+        ).with_for_update(of=UserSession))
     row = active.one_or_none()
     if row is None:
         raise HTTPException(401, detail="Browser session is no longer active")
-    _, user = row
-    token = await create_session(db, user, request.app.state.settings.auth_session_days)
+    browser_session, user = row
+    token = await create_session(db, user, request.app.state.settings.auth_session_days,
+                                 parent_session=browser_session)
     return {"session_token": token, "csrf_token": csrf_token_for_session(token),
             "account_name": user.name}
 
