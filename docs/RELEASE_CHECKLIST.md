@@ -27,6 +27,8 @@ Use a disposable account, staging database, Chromium browser, real microphone, a
 
 **Decision: NOT READY for production** until the unverified release gates are passed with evidence.
 
+Phase 38I adds a private-beta check for factual caption fidelity (names, numbers, dates, code-switching), plain-text captions, per-stage diagnostics, and the non-sensitive [feedback template](PHASE_38I_BETA_FEEDBACK_TEMPLATE.md). Those live checks remain **NOT VERIFIED**; deterministic tests do not establish provider accuracy or real-device latency. See [Phase 38I report](PHASE_38I_FINAL_PRODUCT_POLISH.md).
+
 ## Windows desktop portable release gates (Phase 35)
 
 | Gate | Status | Evidence needed |

@@ -120,3 +120,34 @@ def test_expired_desktop_session_does_not_retry_registration(monkeypatch):
     assert calls.count("/api/desktop/register") == 1
     assert revoked
     assert worker._session_cookie == worker._csrf_cookie == ""
+
+
+def test_idle_polling_renews_lease_without_redundant_heartbeats(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    worker = control_module.DesktopWebControl("https://backend.example", "session", "csrf")
+    calls = []
+
+    class Response:
+        status_code = 200
+        def __init__(self, data): self.data = data
+        def json(self): return self.data
+
+    class Client:
+        def __init__(self, **_kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_args): return None
+        def post(self, path, json):
+            calls.append(path)
+            if path.endswith("/register"):
+                return Response({"lease_id": "a" * 32, "lease_secret": "b" * 40})
+            if path.endswith("/next") and calls.count(path) == 4:
+                worker.request_stop()
+            return Response({"command": None})
+
+    monkeypatch.setattr(control_module.httpx, "Client", Client)
+    monkeypatch.setattr(worker._stop, "wait", lambda _seconds: False)
+    worker.run()
+    app.processEvents()
+    assert calls.count("/api/desktop/next") == 4
+    assert calls.count("/api/desktop/heartbeat") == 1
+    assert calls.count("/api/desktop/unregister") == 1
