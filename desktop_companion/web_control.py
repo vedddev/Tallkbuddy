@@ -16,6 +16,7 @@ class LeaseLost(RuntimeError):
 class DesktopWebControl(QThread):
     command = Signal(object)
     unavailable = Signal(str)
+    authentication_lost = Signal()
 
     def __init__(self, server: str, session_cookie: str, csrf_cookie: str) -> None:
         super().__init__()
@@ -126,7 +127,10 @@ class DesktopWebControl(QThread):
                     self._post(client, "/api/desktop/unregister", proof)
                 except (httpx.HTTPError, RuntimeError, PermissionError):
                     pass  # The short lease expires automatically.
-        except (httpx.HTTPError, RuntimeError, PermissionError) as exc:
+        except PermissionError as exc:
+            self.authentication_lost.emit()
+            self.unavailable.emit(str(exc))
+        except (httpx.HTTPError, RuntimeError) as exc:
             self.unavailable.emit(str(exc))
         finally:
             self._session_cookie = ""

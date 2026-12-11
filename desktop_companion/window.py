@@ -828,6 +828,7 @@ class CompanionWindow(QMainWindow):
         worker = DesktopWebControl(self.settings.server, session_cookie, csrf_cookie)
         worker.command.connect(self._web_command)
         worker.unavailable.connect(self._web_control_unavailable)
+        worker.authentication_lost.connect(self._web_control_authentication_lost)
         worker.finished.connect(self._web_control_finished)
         self.web_control = worker
         worker.update_status(self.session.state.value, str(self.audio_source.currentData()),
@@ -905,6 +906,17 @@ class CompanionWindow(QMainWindow):
                                       QSystemTrayIcon.MessageIcon.Warning, 5000)
             else:
                 self.open_window()
+
+    @Slot()
+    def _web_control_authentication_lost(self) -> None:
+        if self._quitting:
+            return
+        # The parent browser session may have been revoked. Stop capture now;
+        # finish sign-out after both workers have terminated.
+        self._pending_logout = True
+        self.stop_session()
+        if self.web_control is None and self.live_worker is None:
+            self.sign_out()
 
     @Slot()
     def _web_control_finished(self) -> None:

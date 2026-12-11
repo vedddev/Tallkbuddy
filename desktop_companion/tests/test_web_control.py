@@ -112,7 +112,11 @@ def test_expired_desktop_session_does_not_retry_registration(monkeypatch):
 
     monkeypatch.setattr(control_module.httpx, "Client", Client)
     messages = []
+    revoked = []
     worker.unavailable.connect(messages.append)
+    worker.authentication_lost.connect(lambda: revoked.append(True))
     worker.run()
+    app.processEvents()
     assert calls.count("/api/desktop/register") == 1
+    assert revoked
     assert worker._session_cookie == worker._csrf_cookie == ""
