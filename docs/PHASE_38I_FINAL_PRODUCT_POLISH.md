@@ -25,7 +25,9 @@ This change is on `feature/phase38-staging`. The operator reports that Render is
 - Local full npm audit: **0 vulnerabilities**. Local backend pip-audit: **no known vulnerabilities**.
 - `git diff --check` passed.
 
-Automated tests use mocked provider and audio data. They cannot prove translation fidelity, actual voice playback, system audio capture, or hosted performance. Hosted CI status is recorded separately after the pushed revision runs.
+The first pushed code revision, `98943a84bd8c8fcb6feb54398170ed2fad34cc66`, passed [push CI run 48768608813](https://github.com/vedddev/Tallkbuddy/actions/runs/48768608813) and [pull request CI run 48768613087](https://github.com/vedddev/Tallkbuddy/actions/runs/48768613087). Each run completed backend, frontend, desktop regression, and Docker build jobs successfully. The final documentation commit requires its own hosted check.
+
+Automated tests use mocked provider and audio data. They cannot prove translation fidelity, actual voice playback, system audio capture, or hosted performance.
 
 ## Private beta release checks
 
