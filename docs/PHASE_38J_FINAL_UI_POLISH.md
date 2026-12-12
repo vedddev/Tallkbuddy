@@ -13,7 +13,8 @@
 
 - Frontend: 238 tests passed across 45 files, including 11 focused loader, waveform, and native pairing tests. TypeScript typecheck and production build passed.
 - Backend: 330 passed, 2 skipped. This includes the recent authentication regression coverage; the tests use an isolated database.
-- Desktop and bridge: 145 passed, 1 failed locally. `test_local_handoff_only_delivers_valid_origin` timed out inside its child Qt process, both in the full suite and in isolation. The Phase 38J changes contain no desktop code. This remains a regression gate until hosted Windows CI is checked.
+- Desktop and bridge: 145 passed, 1 failed locally. `test_local_handoff_only_delivers_valid_origin` timed out inside its child Qt process, both in the full suite and in isolation. The Phase 38J changes contain no desktop code. Hosted Windows desktop regression passed in [CI run #80](https://github.com/vedddev/Tallkbuddy/actions/runs/49001573267); the local timeout remains unexplained.
+- Hosted CI run #80 passed its frontend, backend, desktop regression, and Docker build jobs for commit `d2a13bba3f6691d10ad7c66782c6fee27364bf0f`.
 - Browser screenshots: NOT VERIFIED. Chrome and Edge headless both terminated after repeated GPU-process access violations (`exit_code=-1073741790`) before writing an image. No screenshot is presented as evidence. The loader remains available as a live animation preview in the application during actual route/session loading.
 - No physical microphone, WASAPI endpoint, hosted native pairing, voice playback, or live latency benchmark was run in this phase.
 
