@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
+      // Never silently move to an origin the backend has not explicitly trusted.
+      port: 5173,
+      strictPort: true,
       proxy: {
         // changeOrigin rewrites Host for FastAPI; the browser's Origin remains available for validation.
         '/api': { target, changeOrigin: true },

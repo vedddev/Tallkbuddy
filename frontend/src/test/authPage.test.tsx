@@ -47,6 +47,7 @@ describe('authentication pages', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'twelve-character-password' } })
     expect(form.checkValidity()).toBe(true)
     fireEvent.click(submit)
+    fireEvent.submit(form)
     expect(await screen.findByRole('button', { name: 'Please wait...' })).toBeDisabled()
     expect(register).toHaveBeenCalledTimes(1)
     finish()

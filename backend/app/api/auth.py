@@ -1,5 +1,6 @@
 """Registration, login, logout, and current-user routes."""
 
+import logging
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -36,6 +37,11 @@ def require_trusted_origin(request: Request) -> None:
     allowed = {own_origin, *settings.allowed_origins}
     supplied = request.headers.get("origin") or request.headers.get("referer")
     if supplied and _origin(supplied) not in allowed:
+        # Log the category, never the untrusted header, cookie, or request body.
+        logging.getLogger(__name__).warning(
+            "auth_origin_rejected",
+            extra={"operation": "auth", "endpoint": "/api/auth", "error_category": "untrusted_origin"},
+        )
         raise HTTPException(status_code=403, detail="Untrusted origin")
 
 

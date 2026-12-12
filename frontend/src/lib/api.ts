@@ -51,7 +51,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const content = await response.json().catch(() => null) as { detail?: unknown } | null
   if (!response.ok) {
     const detail = content?.detail
-    const message = typeof detail === 'string'
+    const message = response.status === 403 && detail === 'Untrusted origin'
+      ? 'This page address is not approved by TalkBuddy. Open the configured site address and try again.'
+      : typeof detail === 'string'
       ? detail
       : Array.isArray(detail)
         ? detail.map((item) => item.msg).filter(Boolean).join('. ')
