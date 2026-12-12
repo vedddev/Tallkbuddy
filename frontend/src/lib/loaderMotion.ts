@@ -53,6 +53,7 @@ export function loaderFrameAt(elapsedMs: number) {
     barsOpacity: morph,
     transform: `translate(60 ${82 - 55 * height}) scale(${(.75 * scaleX).toFixed(4)} ${(.75 * scaleY).toFixed(4)}) translate(-32 -32)`,
     shadowRadius: 22 - 8 * height,
+    shadowHeight: 3.5 - 1.5 * height,
     shadowOpacity: .23 - .16 * height,
     morph,
     height,

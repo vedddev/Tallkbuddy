@@ -23,6 +23,7 @@ it('morphs the existing violet mark through a continuous two-second bounce', () 
   expect(ground.path.match(/ C /g)).toHaveLength(32)
   expect(apex.path.match(/ C /g)).toHaveLength(32)
   expect(apex.shadowOpacity).toBeLessThan(ground.shadowOpacity)
+  expect(apex.shadowHeight).toBeLessThan(ground.shadowHeight)
 })
 
 it('cancels the scheduled frame on unmount and has no visible loading text', () => {

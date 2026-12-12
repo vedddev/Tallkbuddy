@@ -88,14 +88,24 @@
   .tb-loader { display: grid; min-height: 240px; place-items: center; background: transparent; }
   .tb-loader-fullpage { min-height: 100vh; background: var(--color-bg); }
   .tb-loader svg { display: block; overflow: visible; }
+  .landing-action { transition: background-color var(--motion-standard) ease, border-color var(--motion-standard) ease, box-shadow var(--motion-standard) ease, transform var(--motion-standard) ease; transform: translate(var(--magnet-x, 0px), var(--magnet-y, 0px)); }
+  .landing-action-primary:hover { box-shadow: 0 7px 22px -12px var(--color-primary); }
+  .landing-action-primary:active { transform: translate(var(--magnet-x, 0px), var(--magnet-y, 0px)) scale(.97); }
+  .landing-action-arrow { transition: transform var(--motion-standard) ease; }
+  .landing-action-primary:hover .landing-action-arrow, .landing-action-primary:focus-visible .landing-action-arrow { transform: translateX(3px); }
+  .landing-action-secondary:hover { background-image: radial-gradient(130px circle at var(--cursor-x, 50%) var(--cursor-y, 50%), color-mix(in srgb, var(--color-primary) 16%, transparent), transparent 100%); }
+  .native-connection-state { transition: background-color var(--motion-standard) ease, border-color var(--motion-standard) ease, opacity var(--motion-standard) ease; }
+  .native-connection-state[data-connection="connecting"] { border-color: var(--color-primary); }
+  .native-connection-state[data-connection="error"] { border-color: var(--color-danger); }
+  .capture-level-bar { transition: height 100ms ease-out, opacity 100ms ease-out; }
   .landing-theme-toggle .icon-btn { width: 40px; height: 40px; border-radius: var(--radius-control); }
   .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[.15em]; color: var(--color-primary); }
   .alert-error { @apply rounded-lg border p-4 text-sm; border-color: var(--color-danger); background: var(--color-danger-surface); color: var(--color-danger); }
-  .ui-tooltip { @apply pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-max max-w-56 -translate-x-1/2 rounded-md border px-2.5 py-1.5 text-xs opacity-0 transition-opacity duration-150; border-color: var(--color-border); background: var(--color-surface-raised); color: var(--color-text); }
-  .group:hover > .ui-tooltip, .group:focus-within > .ui-tooltip { opacity: 1; }
-  .page-enter { animation: page-enter .18s ease-out both; }
-  .dialog-enter[open] { animation: dialog-enter .18s ease-out both; }
-  .command-palette[open] { animation: dialog-enter .18s ease-out both; }
+  .ui-tooltip { @apply pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-max max-w-56 rounded-md border px-2.5 py-1.5 text-xs opacity-0; border-color: var(--color-border); background: var(--color-surface-raised); color: var(--color-text); transform: translate(-50%, 3px); transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease; }
+  .group:hover > .ui-tooltip, .group:focus-within > .ui-tooltip { opacity: 1; transform: translate(-50%, 0); }
+  .page-enter { animation: page-enter var(--motion-standard) ease-out both; }
+  .dialog-enter[open] { animation: dialog-enter var(--motion-standard) ease-out both; }
+  .command-palette[open] { animation: dialog-enter var(--motion-standard) ease-out both; }
   .command-option { color: var(--color-text); transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease; }
   .command-option:hover, .command-option[aria-selected="true"] { background: var(--color-surface-raised); color: var(--color-accent); }
   details > summary { transition: color var(--motion-fast) ease; }
@@ -108,7 +118,7 @@
 @keyframes wave { 0%, 100% { transform: scaleY(.55); opacity: .55; } 50% { transform: scaleY(1); opacity: 1; } }
 .animate-wave { animation: wave 1s ease-in-out infinite; }
 .demo-wave { animation: wave 1.25s ease-in-out infinite; transform-origin: bottom; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } .landing-action, .landing-action-primary:active { transform: none !important; } .landing-action-arrow { transform: none !important; } }
 
 /* Public documentation landing and article layouts. */
 .docs-page { min-height: 100vh; background: var(--color-bg); color: var(--color-text); }

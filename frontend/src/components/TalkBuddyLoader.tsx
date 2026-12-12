@@ -15,6 +15,7 @@ export function TalkBuddyLoader({ label = 'Loading', fullPage = false }: { label
       shapeRef.current?.setAttribute('fill', frame.color)
       barsRef.current?.setAttribute('opacity', String(frame.barsOpacity))
       shadowRef.current?.setAttribute('rx', String(frame.shadowRadius))
+      shadowRef.current?.setAttribute('ry', String(frame.shadowHeight))
       shadowRef.current?.setAttribute('opacity', String(frame.shadowOpacity))
     }
     const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
@@ -48,7 +49,7 @@ export function TalkBuddyLoader({ label = 'Loading', fullPage = false }: { label
   const initial = loaderFrameAt(0)
   return <div role="status" aria-label={label} className={`tb-loader ${fullPage ? 'tb-loader-fullpage' : ''}`}>
     <svg viewBox="0 0 120 126" width="120" height="126" aria-hidden="true" focusable="false">
-      <ellipse ref={shadowRef} cx="60" cy="114" rx={initial.shadowRadius} ry="3.5" fill="#000" opacity={initial.shadowOpacity} />
+      <ellipse ref={shadowRef} cx="60" cy="114" rx={initial.shadowRadius} ry={initial.shadowHeight} fill="#000" opacity={initial.shadowOpacity} />
       <g ref={groupRef} transform={initial.transform}>
         <path ref={shapeRef} d={initial.path} fill={initial.color} stroke="var(--color-border)" strokeWidth=".55" />
         <path ref={barsRef} d={AUDIO_BARS} fill="none" stroke="#0F0F15" strokeWidth="5" strokeLinecap="round" opacity="0" />
