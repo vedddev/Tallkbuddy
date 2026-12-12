@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo } from 'react'
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useLocation } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
+import { TalkBuddyLoader } from './components/TalkBuddyLoader'
 import { WorkspaceErrorBoundary } from './components/WorkspaceErrorBoundary'
-import { LoadingState } from './components/ui/Primitives'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { NavigationSafetyProvider } from './contexts/NavigationSafetyContext'
 import { ThemeProvider } from './contexts/ThemeContext'
@@ -47,9 +47,9 @@ const DocumentationPage = lazy(() => import('./pages/DocumentationPage').then((m
 function PrivateLayout() {
   const { user, loading } = useAuth()
   const location = useLocation()
-  if (loading) return <div className="grid min-h-screen place-items-center bg-canvas text-foreground"><LoadingState label="Checking your session..." /></div>
+  if (loading) return <TalkBuddyLoader label="Checking your session" fullPage />
   if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
-  return <NavigationSafetyProvider><OnboardingProvider><WorkspaceErrorBoundary route={location.pathname}><AppShell><Suspense fallback={<LoadingState label="Loading workspace..." />}><Outlet /></Suspense></AppShell></WorkspaceErrorBoundary></OnboardingProvider></NavigationSafetyProvider>
+  return <NavigationSafetyProvider><OnboardingProvider><WorkspaceErrorBoundary route={location.pathname}><AppShell><Suspense fallback={<TalkBuddyLoader label="Loading workspace" />}><Outlet /></Suspense></AppShell></WorkspaceErrorBoundary></OnboardingProvider></NavigationSafetyProvider>
 }
 
 function WorkspaceRoute() {
@@ -63,8 +63,8 @@ function createRouter() {
   return createBrowserRouter(createRoutesFromElements(<>
     <Route element={<RootLayout />}>
     <Route path="/" element={<LandingPage />} />
-    <Route path="/docs" element={<Suspense fallback={<LoadingState label="Loading documentation..." />}><DocumentationPage /></Suspense>} />
-    <Route path="/docs/:slug" element={<Suspense fallback={<LoadingState label="Loading documentation..." />}><DocumentationPage /></Suspense>} />
+    <Route path="/docs" element={<Suspense fallback={<TalkBuddyLoader label="Loading documentation" fullPage />}><DocumentationPage /></Suspense>} />
+    <Route path="/docs/:slug" element={<Suspense fallback={<TalkBuddyLoader label="Loading documentation" fullPage />}><DocumentationPage /></Suspense>} />
     <Route path="/login" element={<AuthPage mode="login" />} />
     <Route path="/register" element={<AuthPage mode="register" />} />
     <Route element={<PrivateLayout />}>

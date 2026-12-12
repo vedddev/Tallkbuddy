@@ -1,0 +1,30 @@
+FROM node:24-alpine AS frontend
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+COPY shared/languages.json /build/shared/languages.json
+RUN npm run build
+
+FROM python:3.11-slim AS wheels
+WORKDIR /build
+RUN python -m pip install --no-cache-dir pip==26.3 setuptools==84.2.1
+COPY backend/requirements-prod.txt ./
+RUN python -m pip wheel --no-cache-dir --wheel-dir /wheels -r requirements-prod.txt
+
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 FRONTEND_DIST_DIR=/app/frontend/dist
+WORKDIR /app/backend
+RUN groupadd --system talkbuddy && useradd --system --gid talkbuddy --home-dir /app talkbuddy \
+    && python -m pip install --no-cache-dir pip==26.3 setuptools==84.2.1
+COPY --from=wheels /wheels /wheels
+COPY backend/requirements-prod.txt /tmp/requirements-prod.txt
+RUN python -m pip install --no-cache-dir --no-index --find-links=/wheels -r /tmp/requirements-prod.txt \
+    && rm -rf /wheels /tmp/requirements-prod.txt
+COPY --chown=talkbuddy:talkbuddy backend/app /app/backend/app
+COPY --chown=talkbuddy:talkbuddy backend/alembic /app/backend/alembic
+COPY --chown=talkbuddy:talkbuddy backend/alembic.ini /app/backend/alembic.ini
+COPY --chown=talkbuddy:talkbuddy shared /app/shared
+COPY --from=frontend --chown=talkbuddy:talkbuddy /build/frontend/dist /app/frontend/dist
+USER talkbuddy
+CMD ["sh", "-c", "exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1 --timeout-graceful-shutdown 20 --no-proxy-headers --no-access-log"]

@@ -1,0 +1,54 @@
+# Import this Blueprint only after the operator has configured the three
+# private credentials and reviewed the Free-plan limits. No automatic deploys.
+services:
+  - type: web
+    name: talkbuddy-api-staging
+    runtime: python
+    plan: free
+    region: singapore
+    autoDeployTrigger: off
+    # Build from the repository root: app.ai.languages imports shared/languages.json.
+    buildCommand: python -m pip install -r backend/requirements-prod.txt
+    startCommand: cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-graceful-shutdown 20 --no-proxy-headers
+    # The platform probe is liveness so frequent checks do not keep Neon awake.
+    # The operator checks /api/health/ready before promotion and after restarts.
+    healthCheckPath: /api/health/live
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.18
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      # Do not trust arbitrary X-Forwarded-For until exact ingress peers are verified.
+      - key: FORWARDED_ALLOW_IPS
+        value: 127.0.0.1
+      - key: PUBLIC_ORIGIN
+        sync: false
+      - key: BACKEND_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_TLS_REQUIRED
+        value: "true"
+      - key: DATABASE_POOL_SIZE
+        value: "2"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "0"
+      - key: DATABASE_POOL_TIMEOUT_SECONDS
+        value: "5"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: AUTH_REGISTRATION_ENABLED
+        value: "false"
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: WS_TICKET_ENABLED
+        value: "true"
+      - key: WS_MAX_CONNECTIONS_PER_USER
+        value: "2"
+      - key: AI_MAX_CONCURRENT_PROVIDER_CALLS
+        value: "2"
+      - key: MEETING_MAX_CONCURRENT_REQUESTS
+        value: "1"

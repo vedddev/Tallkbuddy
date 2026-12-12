@@ -19,12 +19,18 @@ def forward_to_running(uri: str | None) -> bool:
     if not socket.waitForConnected(1500):
         return False
     payload = (uri or "").encode("utf-8") + b"\n"
-    socket.write(payload)
-    socket.flush()
-    socket.waitForBytesWritten(1000)
-    socket.waitForReadyRead(1500)  # Give the existing GUI loop time to accept the handoff.
-    socket.disconnectFromServer()
-    return True
+    try:
+        if socket.write(payload) != len(payload):
+            return False
+        if socket.bytesToWrite() and not socket.waitForBytesWritten(1500):
+            return False
+        # Connection alone does not establish that the running GUI received the
+        # origin. Its acknowledgement is the handoff's completion boundary.
+        if not socket.bytesAvailable() and not socket.waitForReadyRead(1500):
+            return False
+        return bytes(socket.readAll()) == b"ok"
+    finally:
+        socket.disconnectFromServer()
 
 
 class LaunchReceiver:

@@ -1,5 +1,6 @@
 """Registration, login, logout, and current-user routes."""
 
+import logging
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -36,6 +37,11 @@ def require_trusted_origin(request: Request) -> None:
     allowed = {own_origin, *settings.allowed_origins}
     supplied = request.headers.get("origin") or request.headers.get("referer")
     if supplied and _origin(supplied) not in allowed:
+        # Log the category, never the untrusted header, cookie, or request body.
+        logging.getLogger(__name__).warning(
+            "auth_origin_rejected",
+            extra={"operation": "auth", "endpoint": "/api/auth", "error_category": "untrusted_origin"},
+        )
         raise HTTPException(status_code=403, detail="Untrusted origin")
 
 
@@ -61,6 +67,11 @@ def limit_registration(request: Request) -> None:
     _check_rate_limit(request, "register")
 
 
+def require_registration_enabled(request: Request) -> None:
+    if not request.app.state.settings.registration_enabled:
+        raise HTTPException(status_code=403, detail="Registration is closed")
+
+
 def limit_login(request: Request) -> None:
     _check_rate_limit(request, "login")
 
@@ -81,7 +92,8 @@ def _set_auth_cookies(response: Response, token: str, settings: Settings) -> Non
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_trusted_origin), Depends(require_json_body), Depends(limit_registration)],
+    dependencies=[Depends(require_trusted_origin), Depends(require_registration_enabled),
+                  Depends(require_json_body), Depends(limit_registration)],
 )
 async def register(
     payload: RegistrationRequest,

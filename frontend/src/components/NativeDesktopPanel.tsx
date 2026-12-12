@@ -144,7 +144,7 @@ export function NativeDesktopPanel({ preferences }: { preferences: Preferences |
   return <section aria-label="Native Desktop Mode" className="space-y-4">
     <Card className="space-y-5 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="eyebrow">RECOMMENDED ON WINDOWS</p><h2 className="mt-1 text-xl font-semibold">Native Desktop Mode</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Interpret microphone or Windows system audio with the floating widget. System audio may include several applications and remains captions only.</p></div><StatusIndicator label={connected ? `Connected · ${status.state}` : connection === 'connecting' ? 'Connecting' : connection === 'error' ? 'Connection error' : 'Disconnected'} tone={status.capture_active && status.state !== 'paused' ? 'success' : connected ? 'neutral' : 'warning'} /></div>
-      {!connected ? <div className="space-y-3 rounded-xl border border-line bg-raised p-5">
+      {!connected ? <div className="native-connection-state space-y-3 rounded-xl border border-line bg-raised p-5" data-connection={connection}>
         <div className="flex flex-wrap items-center gap-3"><Button type="button" variant="primary" onClick={() => void connect()} disabled={busy}><Monitor size={17} />{pairingCode ? 'Generate new code' : 'Connect Native Helper'}</Button><span className="text-sm text-muted">Uses your TalkBuddy account. No second sign-in.</span></div>
         {connection === 'connecting' && <p role="status" className="text-sm text-muted">Waiting for verified helper authentication. Code expires in {remaining} seconds.</p>}
         {pairingCode && <div className="rounded-lg border border-line bg-surface p-3"><p className="text-xs text-muted">One-time pairing code · {remaining} seconds left</p><code aria-label="One-time pairing code" className="mt-1 block break-all text-sm text-main select-all">{pairingCode}</code><div className="mt-3 flex flex-wrap gap-3"><button type="button" className="text-sm text-primary hover:underline" onClick={() => {
@@ -160,6 +160,6 @@ export function NativeDesktopPanel({ preferences }: { preferences: Preferences |
       {notice && <p role="status" className="text-sm text-muted">{notice}</p>}
       {error && <ErrorMessage message={error} />}
     </Card>
-    <p className="text-xs text-muted">Native status comes from the helper. Native Mode never opens Chrome tab sharing. Browser Tab Mode remains available above.</p>
+    <p className="text-xs text-muted">Native status comes from the helper. Native Mode never opens Chrome tab sharing. System audio uses captions only. Browser voices are available in Browser Tab Mode when a compatible voice is installed; native spoken playback requires optional server speech.</p>
   </section>
 }

@@ -75,6 +75,14 @@ export function LatencyDiagnostics({
   const summary = latencySummary(records)
   const captionStats = advancedLatencyStats(records, 'captionMs')
   const playbackStats = advancedLatencyStats(records, 'totalMs')
+  const stageStats = [
+    ['VAD finalization to send', 'speechEndToSubmitMs'],
+    ['Audio queue wait', 'audioQueueWaitMs'],
+    ['WebSocket round trip', 'roundTripMs'],
+    ['Speech recognition (STT)', 'sttMs'],
+    ['Translation', 'translationMs'],
+    ['Playback queue wait', 'queueWaitMs'],
+  ] as const
   const report = diagnosticReport(records, {
     source, capture, connection, sampleRate, capturedPhrases, acceptedPhrases: phraseCount,
     droppedPhrases, droppedSamples, bufferOverflows, audioBlocks, pendingAudioBlocks,
@@ -145,6 +153,8 @@ export function LatencyDiagnostics({
         ].map(([label, value]) => <div key={label} className="rounded-lg bg-raised p-2"><dt className="text-muted">{label}</dt><dd className="mt-0.5 font-medium text-foreground">{value}</dd></div>)}
       </dl>
       {!latest ? <p className="mt-3 text-sm text-muted">No phrase timings yet. Start interpreting to collect measurements in memory.</p> : <>
+        <p className="mt-4 text-xs leading-5 text-muted">Median (p50) is the middle measured phrase; p95 is the slower end of this recent sample. Unavailable means the stage was not measured. These values cover at most 30 completed phrases, not provider guarantees.</p>
+        <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[420px] text-left text-xs"><caption className="mb-2 text-left font-semibold text-foreground">Recent stage latency</caption><thead><tr className="border-b border-line text-muted"><th scope="col" className="py-2">Stage</th><th scope="col" className="py-2">Samples</th><th scope="col" className="py-2">Median</th><th scope="col" className="py-2">p95</th></tr></thead><tbody>{stageStats.map(([label, field]) => { const stats = advancedLatencyStats(records, field); return <tr key={field} className="border-b border-line/60"><th scope="row" className="py-2 font-medium text-foreground">{label}</th><td>{stats.count}</td><td>{displayMs(stats.p50Ms)}</td><td>{displayMs(stats.p95Ms)}</td></tr> })}</tbody></table></div>
         <p className="mt-3 break-all text-xs text-muted">Last phrase: {latest.phraseId ?? 'Unavailable'} · Socket chunk: {latest.serverChunkId} · Capture started: {latest.captureStartedAtMs === null ? 'Unavailable' : 'Measured locally'} · Speech onset: {latest.speechStartAtMs === null ? 'Unavailable' : 'Estimated locally'}</p>
         <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
           {[

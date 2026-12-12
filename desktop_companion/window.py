@@ -474,6 +474,8 @@ class CompanionWindow(QMainWindow):
         controls.addLayout(secondary_actions)
         self.duration = muted("Duration: 00:00 · Captured: 0 · Discarded: 0")
         controls.addWidget(self.duration)
+        self.performance = muted("Last phrase latency: unavailable")
+        controls.addWidget(self.performance)
         self.level = QProgressBar()
         self.level.setRange(0, 100)
         self.level.setValue(0)
@@ -826,6 +828,7 @@ class CompanionWindow(QMainWindow):
         worker = DesktopWebControl(self.settings.server, session_cookie, csrf_cookie)
         worker.command.connect(self._web_command)
         worker.unavailable.connect(self._web_control_unavailable)
+        worker.authentication_lost.connect(self._web_control_authentication_lost)
         worker.finished.connect(self._web_control_finished)
         self.web_control = worker
         worker.update_status(self.session.state.value, str(self.audio_source.currentData()),
@@ -903,6 +906,17 @@ class CompanionWindow(QMainWindow):
                                       QSystemTrayIcon.MessageIcon.Warning, 5000)
             else:
                 self.open_window()
+
+    @Slot()
+    def _web_control_authentication_lost(self) -> None:
+        if self._quitting:
+            return
+        # The parent browser session may have been revoked. Stop capture now;
+        # finish sign-out after both workers have terminated.
+        self._pending_logout = True
+        self.stop_session()
+        if self.web_control is None and self.live_worker is None:
+            self.sign_out()
 
     @Slot()
     def _web_control_finished(self) -> None:
@@ -1157,6 +1171,7 @@ class CompanionWindow(QMainWindow):
             worker.level_changed.connect(self._level_received)
             worker.warning.connect(self._live_warning)
             worker.counters.connect(self._counters_received)
+            worker.timing.connect(self._timing_received)
             worker.finished.connect(self._live_finished)
             self.live_worker = worker
             self._session_started_at = time.monotonic()
@@ -1220,6 +1235,19 @@ class CompanionWindow(QMainWindow):
     @Slot(int, int)
     def _counters_received(self, captured: int, dropped: int) -> None:
         self._update_duration(captured, dropped)
+
+    @Slot(object)
+    def _timing_received(self, timing: object) -> None:
+        if not isinstance(timing, dict):
+            return
+        labels = (("Capture", "capture_ms"), ("Finalize", "finalize_ms"),
+                  ("Queue", "queue_ms"), ("Socket round trip", "socket_roundtrip_ms"),
+                  ("STT", "stt_ms"), ("Translate", "translation_ms"),
+                  ("TTS", "tts_ms"), ("Caption", "caption_ms"),
+                  ("Playback", "playback_ms"))
+        parts = [f"{label}: {value:.0f} ms" if isinstance(value, (float, int)) else f"{label}: unavailable"
+                 for label, key in labels for value in [timing.get(key)]]
+        self.performance.setText("Last phrase: " + " | ".join(parts))
 
     def _update_duration(self, captured: int | None = None, dropped: int | None = None) -> None:
         if self._session_started_at is None and captured is None:

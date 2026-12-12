@@ -47,27 +47,36 @@ def test_local_handoff_only_delivers_valid_origin():
     # so this checks an actual local socket with a running event loop.
     script = """
 import uuid
-from threading import Thread
-from PySide6.QtCore import QCoreApplication, QTimer
+import sys
+from PySide6.QtCore import QCoreApplication, QProcess, QTimer
 import desktop_companion.single_instance as single
 app = QCoreApplication([])
 single.SOCKET_NAME = 'TalkBuddy-test-' + uuid.uuid4().hex
 received = []
-sender_results = []
 receiver = single.LaunchReceiver(received.append, lambda: received.append('open'))
-sender = Thread(target=lambda: sender_results.append(single.forward_to_running(
-    'talkbuddy://connect?server=http%3A%2F%2F127.0.0.1%3A8000')))
-# Start the client after Qt's event loop can service the local socket.
-QTimer.singleShot(0, sender.start)
-timer = QTimer()
-timer.timeout.connect(lambda: app.quit() if received and sender_results else None)
-timer.start(10)
-QTimer.singleShot(3000, app.quit)
+sender_code = '''import sys
+import desktop_companion.single_instance as single
+single.SOCKET_NAME = sys.argv[1]
+sys.exit(0 if single.forward_to_running(sys.argv[2]) else 1)'''
+sender = QProcess()
+sender.setProgram(sys.executable)
+sender.setArguments(['-c', sender_code, single.SOCKET_NAME,
+    'talkbuddy://connect?server=http%3A%2F%2F127.0.0.1%3A8000'])
+sender.finished.connect(app.quit)
+def start_sender():
+    sender.start()
+# A protocol launch is a separate process; a sender thread sharing this Qt
+# process can block the receiver's event loop while waiting for its own ACK.
+QTimer.singleShot(0, start_sender)
+QTimer.singleShot(5000, app.quit)
 app.exec()
-sender.join(timeout=1)
+if sender.state() != QProcess.ProcessState.NotRunning:
+    sender.kill()
+    sender.waitForFinished(1000)
+sender_stderr = bytes(sender.readAllStandardError()).decode('utf-8', errors='replace')
 receiver.close()
-assert received == ['http://127.0.0.1:8000'], (received, sender_results, receiver.server.errorString())
-assert sender_results == [True], sender_results
+assert received == ['http://127.0.0.1:8000'], (received, sender.exitCode(), sender_stderr)
+assert sender.exitCode() == 0, sender_stderr
 """
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True,
                             timeout=10, env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})

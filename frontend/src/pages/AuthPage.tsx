@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, AudioLines, Eye, EyeOff, Moon, Sun } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '../components/Logo'
@@ -18,12 +18,14 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
+  const submissionInFlight = useRef(false)
   const [error, setError] = useState('')
   if (user) return <Navigate to={returnTo} replace />
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (busy) return
+    if (submissionInFlight.current) return
+    submissionInFlight.current = true
     setBusy(true); setError('')
     try {
       if (mode === 'register') {
@@ -35,7 +37,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not continue. Please try again.')
-    } finally { setBusy(false) }
+    } finally { submissionInFlight.current = false; setBusy(false) }
   }
 
   return <div className="min-h-screen bg-canvas text-foreground">

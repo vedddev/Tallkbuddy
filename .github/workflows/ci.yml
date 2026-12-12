@@ -44,6 +44,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm audit
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test -- --maxWorkers=2
@@ -56,9 +57,10 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: desktop_bridge/requirements.txt
-      - run: python -m pip install -r desktop_bridge/requirements.txt pytest
-      - run: python -m pytest -q desktop_bridge/tests
+          cache-dependency-path: desktop_companion/requirements-package.txt
+      - run: python -m pip install -r desktop_companion/requirements-package.txt pytest==9.2.0
+      - run: python -m pip check
+      - run: python -m pytest -q desktop_companion/tests desktop_bridge/tests
   docker-build:
     runs-on: ubuntu-latest
     steps:
@@ -75,5 +77,10 @@ jobs:
           docker run --rm talkbuddy-backend-ci python -m pip check
           docker run --rm talkbuddy-backend-ci python -c "from importlib.metadata import version; assert version('pip') == '26.3'; assert version('setuptools') == '84.2.1'"
       - run: docker build -t talkbuddy-frontend-ci -f frontend/Dockerfile .
+      - run: docker build -t talkbuddy-same-origin-ci -f Dockerfile.render-same-origin .
+      - name: Check same-origin image dependencies and assets
+        run: |
+          docker run --rm talkbuddy-same-origin-ci python -m pip check
+          docker run --rm talkbuddy-same-origin-ci python -c "from pathlib import Path; assert Path('/app/frontend/dist/index.html').is_file()"
       - name: Validate Nginx configuration with Compose service DNS
         run: docker run --rm --add-host=backend:127.0.0.1 talkbuddy-frontend-ci nginx -t

@@ -35,7 +35,12 @@ class Settings(BaseSettings):
     http_max_body_bytes: int = Field(default=11 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
     cors_origins: list[str] = Field(default_factory=list)
     public_origin: str | None = None
+    # Exact public Render origin when API and browser are hosted separately.
+    backend_origin: str | None = None
+    ws_ticket_enabled: bool = False
+    frontend_dist_dir: str | None = None
     database_url: str | None = None
+    database_tls_required: bool = False
     database_pool_size: int = Field(default=5, ge=1, le=50)
     database_max_overflow: int = Field(default=5, ge=0, le=50)
     database_pool_timeout_seconds: float = Field(default=5.0, ge=0.1, le=60.0)
@@ -43,6 +48,7 @@ class Settings(BaseSettings):
     auth_session_days: int = Field(default=7, ge=1, le=30)
     auth_login_rate_limit: int = Field(default=10, ge=1)
     auth_register_rate_limit: int = Field(default=5, ge=1)
+    auth_registration_enabled: bool | None = None
     auth_rate_window_seconds: int = Field(default=60, ge=1)
     auth_cookie_secure: bool | None = None
     auth_cookie_samesite: Literal["lax", "strict"] = "lax"
@@ -90,6 +96,11 @@ class Settings(BaseSettings):
         return self.app_env == "production" or self.auth_cookie_secure is True
 
     @property
+    def registration_enabled(self) -> bool:
+        """Keep development signup while production is closed unless opted in."""
+        return self.auth_registration_enabled if self.auth_registration_enabled is not None else self.app_env != "production"
+
+    @property
     def allowed_origins(self) -> list[str]:
         """Trust the two local Vite origins only in development."""
 
@@ -111,6 +122,12 @@ class Settings(BaseSettings):
             raise RuntimeError("HTTP_MAX_BODY_BYTES must exceed AI_MAX_AUDIO_BYTES for multipart uploads")
         if not self.public_origin or not _valid_https_origin(self.public_origin):
             raise RuntimeError("PUBLIC_ORIGIN must be one exact HTTPS origin in production")
+        if self.backend_origin and not _valid_https_origin(self.backend_origin):
+            raise RuntimeError("BACKEND_ORIGIN must be one exact HTTPS origin in production")
+        if self.ws_ticket_enabled and not self.backend_origin:
+            raise RuntimeError("WS_TICKET_ENABLED requires BACKEND_ORIGIN")
+        if self.ws_ticket_enabled and not self.database_tls_required:
+            raise RuntimeError("Split-host deployment requires verified database TLS")
         if any(not _valid_https_origin(origin) for origin in self.cors_origins):
             raise RuntimeError("CORS_ORIGINS must contain only exact HTTPS origins in production")
         if any(origin != self.public_origin for origin in self.cors_origins):
@@ -123,6 +140,10 @@ class Settings(BaseSettings):
             database = None
         if database is None or database.drivername != "postgresql+asyncpg" or not database.database or not database.host or "replace-with" in (self.database_url or "").lower():
             raise RuntimeError("DATABASE_URL must use a configured async PostgreSQL URL in production")
+        if database.query.get("sslmode") not in {None, "require", "verify-ca", "verify-full"}:
+            raise RuntimeError("DATABASE_URL has an unsafe sslmode")
+        if "channel_binding" in database.query:
+            raise RuntimeError("asyncpg DATABASE_URL cannot include channel_binding")
         key = self.groq_api_key.get_secret_value() if self.groq_api_key else ""
         if not key or key.startswith(("your_", "replace-with-")):
             raise RuntimeError("GROQ_API_KEY must be configured in production")

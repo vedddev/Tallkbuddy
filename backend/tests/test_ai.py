@@ -16,7 +16,9 @@ from app.ai.service import (
     AIProviderTimeout,
     AIProviderUnavailable,
     AIService,
+    TRANSLATION_SYSTEM_PROMPT,
     get_ai_service,
+    plain_translation_caption,
 )
 from app.auth.security import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
 from app.core.config import Settings
@@ -45,6 +47,29 @@ def completion(text: str, finish_reason: str = "stop") -> SimpleNamespace:
     return SimpleNamespace(
         choices=[SimpleNamespace(message=SimpleNamespace(content=text), finish_reason=finish_reason)]
     )
+
+
+@pytest.mark.parametrize("original, translated, source, target", [
+    ("मी 12 डिसेंबरला पुण्यात येईन.", "I will come to Pune on 12 December.", "mr", "en"),
+    ("Today is 11 December 2026, Ravi.", "आज ११ डिसेंबर २०२६ आहे, रवि।", "en", "hi"),
+    ("कल API Gateway पर 3 requests आए.", "Yesterday, 3 requests reached the API Gateway.", "hi", "en"),
+])
+def test_translation_preserves_plain_multilingual_provider_result(original, translated, source, target):
+    client = make_groq_client(completion=completion(f"**{translated}**"))
+    result = asyncio.run(AIService(client, Settings(_env_file=None)).translate(original, target, source))
+    payload = json.loads(client.chat.completions.create.call_args.kwargs["messages"][1]["content"])
+    assert payload["source_text"] == original
+    assert result.translated_text == translated
+    assert "numbers, dates, units, and factual details" in TRANSLATION_SYSTEM_PROMPT
+    assert "do not add" in TRANSLATION_SYSTEM_PROMPT
+
+
+def test_plain_caption_normalization_preserves_internal_markdown_and_unicode():
+    assert plain_translation_caption("**नमस्ते 12 दिसंबर**") == "नमस्ते 12 दिसंबर"
+    assert plain_translation_caption("A **named** value and `code`") == "A **named** value and `code`"
+    assert plain_translation_caption("`मराठी`") == "मराठी"
+    assert plain_translation_caption("```text\nनमस्ते, Ravi.\n```") == "नमस्ते, Ravi."
+    assert plain_translation_caption("__init__") == "__init__"
 
 
 def test_transcription_success_and_language_detection() -> None:

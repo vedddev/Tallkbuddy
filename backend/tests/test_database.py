@@ -205,4 +205,7 @@ def test_initial_migration_emits_expected_postgresql_schema() -> None:
     assert "CREATE UNIQUE INDEX ix_users_email" in result.stdout
     assert "CREATE UNIQUE INDEX ix_user_sessions_token_hash" in result.stdout
     assert "UNIQUE (user_id)" in result.stdout
-    assert result.stdout.count("ON DELETE CASCADE") == 5
+    assert result.stdout.count("ON DELETE CASCADE") == 6
+    assert "ADD COLUMN parent_session_id UUID" in result.stdout
+    assert "fk_user_sessions_parent_session_id" in result.stdout
+    assert "CREATE INDEX ix_user_sessions_parent_session_id" in result.stdout

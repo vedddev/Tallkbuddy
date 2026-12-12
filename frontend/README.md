@@ -18,7 +18,7 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-Open `http://127.0.0.1:5173`. `VITE_BACKEND_URL` is the Vite development proxy target (`http://127.0.0.1:8000` by default). The browser calls same-origin `/api` and `/ws` paths, so it can read the non-HTTP-only CSRF cookie while the session cookie stays HTTP-only. FastAPI accepts both `http://127.0.0.1:5173` and `http://localhost:5173` in development. Use the same hostname consistently in the browser. Restart FastAPI after changing its `.env`. `VITE_API_BASE_URL` is optional and should point to the same public origin as the frontend; a separate cross-site origin will not expose the CSRF cookie to the frontend.
+Open `http://127.0.0.1:5173`. `VITE_BACKEND_URL` is the Vite development proxy target (`http://127.0.0.1:8000` by default). The browser calls same-origin `/api` and `/ws` paths, so it can read the non-HTTP-only CSRF cookie while the session cookie stays HTTP-only. FastAPI accepts both `http://127.0.0.1:5173` and `http://localhost:5173` in development. Use the same hostname consistently in the browser. Vite now fails visibly if port 5173 is occupied; it will not silently switch to an untrusted port and break login. Stop the process using 5173, or deliberately choose another port with `npm.cmd run dev -- --port 5174`, add that exact origin to backend `CORS_ORIGINS`, and restart FastAPI. `PUBLIC_ORIGIN` and `BACKEND_ORIGIN` are not needed for local development. `VITE_API_BASE_URL` should normally be unset so HTTP remains same-origin; a separate cross-site origin will not expose the CSRF cookie to the frontend.
 
 ## Experimental interim captions
 
