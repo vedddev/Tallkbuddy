@@ -44,6 +44,6 @@ The existing first-run walkthrough now explains Windows helper pairing, explicit
 | Local dependency audits | NOT VERIFIED | `npm audit` could not reach the registry; backend `pip_audit` was blocked by local socket permissions; desktop virtualenv has no `pip_audit`. Hosted CI audits remain required. |
 | Hosted migration and invitation redemption | NOT VERIFIED | No staging migration or beta activation performed. |
 | Physical microphone, WASAPI, 30-phrase latency and 30-minute session | NOT VERIFIED | Phase 39 real-device release gates remain. |
-| Hosted CI on this revision | NOT VERIFIED | Record the new workflow result after push. |
+| Hosted CI on `15b8381` | PASS | [CI #88](https://github.com/vedddev/Tallkbuddy/actions/runs/49133889605): backend, frontend, desktop-regression and docker-build jobs passed. Backend pip-audit, full npm audit and production npm audit steps passed. |
 
-Hosted workflow links will be updated after push. No real-device or paid provider tests were run in this phase.
+No real-device or paid provider tests were run in this phase. CI success does not activate beta access or satisfy the Phase 39 release gates.
