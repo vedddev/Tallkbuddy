@@ -47,7 +47,7 @@ Do not publish a GitHub Release or label the desktop app production-ready until 
 
 ## Phase 39 Windows private beta
 
-The current [Phase 39 evidence matrix](PHASE_39_PRIVATE_BETA_READINESS.md) is authoritative for the Windows private beta decision. Local code checks passed after decoupling protocol URL validation from the audio/WebSocket import path, including 20 independent Qt handoff runs. Physical microphone/WASAPI translation, hosted pairing, floating widget operation, network and logout recovery, 30 real phrases, and a sustained 30-minute session remain **NOT VERIFIED**. **Decision: NOT READY** until those real-device gates pass; do not publish a portable release.
+The current [Phase 39 evidence matrix](PHASE_39_PRIVATE_BETA_READINESS.md) is authoritative for the Windows private beta decision. Local code checks passed after decoupling protocol URL validation from the audio/WebSocket import path, including 20 independent Qt handoff runs. [Hosted CI #84](https://github.com/vedddev/Tallkbuddy/actions/runs/49114298878) and [portable build #12](https://github.com/vedddev/Tallkbuddy/actions/runs/49114405134) passed on code revision `3d96444`. [Artifact 16676785852](https://github.com/vedddev/Tallkbuddy/actions/runs/49114405134/artifacts/16676785852) contains the inner portable ZIP with SHA-256 `6df92d135017ec21e1ab7c4f567e4ddd3c3f14254d276e8060dc984ee800ce5a`. Physical microphone/WASAPI translation, hosted pairing, floating widget operation, network and logout recovery, 30 real phrases, and a sustained 30-minute session remain **NOT VERIFIED**. **Decision: NOT READY** until those real-device gates pass; do not publish a portable release.
 
 ## Phase 36 release-candidate evidence
 

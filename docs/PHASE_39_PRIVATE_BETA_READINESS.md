@@ -36,10 +36,10 @@ The [security review](SECURITY.md) and [release checklist](RELEASE_CHECKLIST.md)
 | Full frontend regression, TypeScript, production build | PASS | Local `238 passed`; TypeScript and production build passed. |
 | Full desktop and bridge regression | PASS | Local `146 passed` with Qt offscreen; the targeted handoff also passed 20 independent processes. |
 | Python dependency integrity | PASS | Backend and desktop `pip check`: no broken requirements. |
-| Python and npm dependency security audits | NOT VERIFIED | Local `npm audit` could not reach the registry; local `pip-audit` was blocked by `WinError 10013`. Hosted audit results required. |
-| Hosted CI for this branch revision | NOT VERIFIED | Push-triggered workflow result required. |
-| Fresh Windows portable build, smoke tests, license notices | NOT VERIFIED | Manual workflow result required. |
-| Fresh ZIP checksum and size | NOT VERIFIED | Read workflow output and artifact checksum; do not reuse an older package value. |
+| Python and npm dependency security audits | PASS | [CI #84](https://github.com/vedddev/Tallkbuddy/actions/runs/49114298878) passed backend pip-audit and both npm audits; [Windows build #12](https://github.com/vedddev/Tallkbuddy/actions/runs/49114405134) found no known desktop dependency vulnerabilities. Local audit requests were blocked by network permissions. |
+| Hosted CI for code revision `3d96444` | PASS | [CI #84](https://github.com/vedddev/Tallkbuddy/actions/runs/49114298878): backend, frontend, desktop, and Docker jobs passed. |
+| Fresh Windows portable build, smoke tests, license notices | PASS | [Build #12](https://github.com/vedddev/Tallkbuddy/actions/runs/49114405134) on `3d96444`: 146 tests, dependency audit, PyInstaller, packaged and extracted `--self-test`, notices, and artifact upload passed. Automated evidence only. |
+| Fresh ZIP checksum and size | PASS | [Artifact 16676785852](https://github.com/vedddev/Tallkbuddy/actions/runs/49114405134/artifacts/16676785852). Inner ZIP SHA-256 `6df92d135017ec21e1ab7c4f567e4ddd3c3f14254d276e8060dc984ee800ce5a`; 60,327,579 bytes (57.53 MiB) ZIP and 144,749,573 bytes (138.04 MiB) extracted files. The GitHub artifact wrapper has a different checksum and size. |
 | Portable helper downloaded and launched interactively | NOT VERIFIED | Project owner must test the new artifact on Windows. |
 | Hosted website-to-helper pairing | NOT VERIFIED | Browser and helper interaction with an approved account. |
 | Physical microphone Hindi/Marathi/English captions | NOT VERIFIED | Explicit capture and non-sensitive speech. |
