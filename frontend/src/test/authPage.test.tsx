@@ -55,6 +55,17 @@ describe('authentication pages', () => {
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
   })
 
+  it('passes a private beta invitation to registration without changing login', async () => {
+    register.mockResolvedValue(undefined)
+    renderAuth('/register')
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Taylor' } })
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'taylor@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'twelve-character-password' } })
+    fireEvent.change(screen.getByLabelText('Private beta invitation code (if required)'), { target: { value: 'sample-invitation-code-for-test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => expect(register).toHaveBeenCalledWith('Taylor', 'taylor@example.com', 'twelve-character-password', 'sample-invitation-code-for-test'))
+  })
+
   it('shows a helpful login error without navigating away', async () => {
     login.mockRejectedValue(new Error('Incorrect email or password.'))
     renderAuth('/login')

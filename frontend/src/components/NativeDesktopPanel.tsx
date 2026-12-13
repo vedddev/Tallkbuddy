@@ -31,6 +31,8 @@ export function NativeDesktopPanel({ preferences }: { preferences: Preferences |
     let mounted = true
     mountedRef.current = true
     let pending = false
+    let connectedNow = false
+    let idleTicks = 0
     const refresh = async () => {
       if (pending || (document.hidden && !deadline.current)) return
       pending = true
@@ -40,6 +42,7 @@ export function NativeDesktopPanel({ preferences }: { preferences: Preferences |
         const value = await api.desktopStatus(controller.signal)
         if (!mounted) return
         setStatus(value)
+        connectedNow = value.available
         if (value.available) {
           deadline.current = 0
           setPairingCode('')
@@ -64,7 +67,9 @@ export function NativeDesktopPanel({ preferences }: { preferences: Preferences |
       } finally { pending = false; window.clearTimeout(timeout) }
     }
     void refresh()
-    const timer = window.setInterval(() => void refresh(), 3000)
+    const timer = window.setInterval(() => {
+      if (deadline.current || connectedNow || ++idleTicks % 3 === 0) void refresh()
+    }, 3000)
     const countdown = window.setInterval(() => {
       if (!mounted || !deadline.current) return
       const seconds = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000))

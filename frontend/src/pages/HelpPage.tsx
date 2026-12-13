@@ -4,6 +4,8 @@ import { PageHeading } from '../components/PageHeading'
 import { Button, Card, EmptyState, Input } from '../components/ui/Primitives'
 import { CustomSelect } from '../components/ui/CustomSelect'
 import { useOnboarding } from '../contexts/OnboardingContext'
+import { useOptionalFeatureMemory } from '../contexts/FeatureMemoryContext'
+import { betaFeedbackReport, type FeedbackCategory } from '../lib/betaFeedback'
 
 const guides = [
   { category: 'Getting Started', title: 'Choose a workspace', body: 'Use Text Translator for typed text, Microphone for your speech, or Live Meeting for a browser tab you explicitly share. Translation starts only when you press the relevant control.', to: '/dashboard' },
@@ -23,12 +25,39 @@ const guides = [
 
 export function HelpPage() {
   const { start } = useOnboarding()
+  const featureMemory = useOptionalFeatureMemory()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All topics')
+  const [feedbackCategory, setFeedbackCategory] = useState<FeedbackCategory>('bug')
+  const [feedbackText, setFeedbackText] = useState('')
+  const [includeDiagnostics, setIncludeDiagnostics] = useState(false)
+  const [feedbackPreview, setFeedbackPreview] = useState('')
+  const [feedbackError, setFeedbackError] = useState('')
+  const prepareFeedback = () => {
+    try {
+      const diagnostics = includeDiagnostics ? featureMemory?.latestDiagnostics() : null
+      setFeedbackPreview(betaFeedbackReport({ category: feedbackCategory, description: feedbackText, ...(diagnostics ? { diagnostics } : {}) }))
+      setFeedbackError('')
+    } catch (error) { setFeedbackError(error instanceof Error ? error.message : 'Check the feedback form.') }
+  }
+  const downloadFeedback = () => {
+    const url = URL.createObjectURL(new Blob([feedbackPreview], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url; link.download = 'talkbuddy-beta-feedback.json'; link.click()
+    URL.revokeObjectURL(url)
+  }
   const categories = useMemo(() => ['All topics', ...new Set(guides.map((guide) => guide.category))], [])
   const visible = guides.filter((guide) => (category === 'All topics' || guide.category === category) && `${guide.category} ${guide.title} ${guide.body}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
   return <div className="min-w-0 space-y-5"><PageHeading eyebrow="HELP CENTER" title="How can we help?" description="Practical guidance for the features available in this version of TalkBuddy." /><Button type="button" onClick={start}>Restart onboarding</Button>
     <Card className="p-5"><Input id="help-search" label="Search help" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search permissions, captions, history…" /><CustomSelect id="help-category" label="Category" className="mt-4 sm:hidden" value={category} onChange={setCategory} options={categories.map((item) => ({ value: item, label: item }))} /><div className="mt-4 hidden flex-wrap gap-2 sm:flex" aria-label="Help categories">{categories.map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)} className={category === item ? 'btn-primary' : 'btn-secondary'}>{item}</button>)}</div></Card>
     {visible.length ? <div className="grid min-w-0 gap-3 md:grid-cols-2">{visible.map((guide) => <Card key={guide.title} className="min-w-0 p-4"><details><summary className="cursor-pointer text-sm font-semibold marker:text-accent">{guide.title}</summary><p className="mt-3 break-words text-sm leading-6 text-muted">{guide.body}</p><Link to={guide.to} className="mt-3 inline-block text-xs font-medium text-accent underline">Open {guide.category}</Link></details><p className="mt-2 text-xs text-muted">{guide.category}</p></Card>)}</div> : <EmptyState title="No matching help topics" description="Try another search or choose All topics." />}
+    <Card className="space-y-3 p-5"><h2 className="text-lg font-semibold">Private beta feedback</h2><p className="text-sm text-muted">Create a local report to review and share through your approved private channel. Nothing is uploaded. Do not include passwords, codes, email addresses, private speech or transcripts.</p>
+      <label htmlFor="feedback-category" className="block text-sm font-medium">Category</label><select id="feedback-category" className="field w-full" value={feedbackCategory} onChange={(event) => { setFeedbackCategory(event.target.value as FeedbackCategory); setFeedbackPreview('') }}><option value="bug">Bug report</option><option value="accuracy">Translation accuracy</option><option value="performance">Performance</option><option value="suggestion">Feature suggestion</option></select>
+      <label htmlFor="feedback-description" className="block text-sm font-medium">Safe description</label><textarea id="feedback-description" className="field min-h-28 w-full" maxLength={2000} value={feedbackText} onChange={(event) => { setFeedbackText(event.target.value); setFeedbackPreview('') }} placeholder="Describe the issue without private conversation content" />
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeDiagnostics} onChange={(event) => { setIncludeDiagnostics(event.target.checked); setFeedbackPreview('') }} /> Include latest sanitized session diagnostics, if available</label>
+      {feedbackError && <p role="alert" className="text-sm text-red-400">{feedbackError}</p>}
+      <Button type="button" onClick={prepareFeedback}>Preview feedback</Button>
+      {feedbackPreview && <><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-raised p-3 text-xs">{feedbackPreview}</pre><Button type="button" onClick={downloadFeedback}>Download reviewed report</Button></>}
+    </Card>
   </div>
 }

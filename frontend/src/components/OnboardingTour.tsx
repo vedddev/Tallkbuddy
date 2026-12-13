@@ -8,6 +8,7 @@ const steps = [
   { title: 'Translate text', text: 'Use Text Translator to translate typed text. Sending a request uses the configured AI provider.' },
   { title: 'Interpret your microphone', text: 'Open Microphone and press Start to request permission. Headphones can reduce playback feedback.' },
   { title: 'Listen to a browser tab', text: 'Live Meeting asks you to share a tab with audio. Translated speech plays locally and is not broadcast into a call.' },
+  { title: 'Use the Windows helper', text: 'Native Desktop Mode requires a separately installed Windows helper. Pair it from Live Meeting using your account, then approve capture explicitly. System audio may include several applications and is captions only. Desktop Chrome and Edge on Windows are the supported beta browsers.' },
   { title: 'Control your privacy', text: 'History saving is off by default. You can enable it in Settings and opt in for each session.' },
   { title: 'Explore Meeting Intelligence', text: 'Transfer finalized captions explicitly, then request a summary or ask a transcript-grounded question. Reports remain in page memory.' },
 ] as const
