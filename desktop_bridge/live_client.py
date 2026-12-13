@@ -9,7 +9,6 @@ from io import BytesIO
 import json
 import time
 from typing import Any
-from urllib.parse import urlsplit
 import uuid
 import wave
 
@@ -18,26 +17,12 @@ from websockets.sync.client import connect
 
 from desktop_bridge.config import load_language_registry
 from desktop_bridge.microphone import CapturedPhrase
+from desktop_bridge.server_url import LiveClientError, server_origin
 from desktop_bridge.wav_player import WavError, load_pcm_wav_bytes
-
-
-class LiveClientError(RuntimeError):
-    pass
 
 
 class SpeechUnavailable(LiveClientError):
     """The optional server speech service is not configured for this session."""
-
-
-def server_origin(server: str) -> str:
-    parsed = urlsplit(server)
-    if parsed.username or parsed.password or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-        raise LiveClientError("Use a server origin without credentials, path, query, or fragment.")
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise LiveClientError("Server must include an HTTP(S) scheme and hostname.")
-    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
-        raise LiveClientError("Remote servers require HTTPS/WSS.")
-    return f"{parsed.scheme}://{parsed.netloc}"
 
 
 def language_code(code: str, *, allow_auto: bool = False) -> str:

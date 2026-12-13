@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from desktop_bridge.live_client import LiveClientError, server_origin
+from desktop_bridge.server_url import LiveClientError, server_origin
 
 
 SCHEME = "talkbuddy"

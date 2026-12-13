@@ -45,6 +45,10 @@ Phase 38I adds a private-beta check for factual caption fidelity (names, numbers
 
 Do not publish a GitHub Release or label the desktop app production-ready until these gates are resolved. See [Phase 35 instructions](PHASE_35_WINDOWS_PACKAGING.md).
 
+## Phase 39 Windows private beta
+
+The current [Phase 39 evidence matrix](PHASE_39_PRIVATE_BETA_READINESS.md) is authoritative for the Windows private beta decision. Local code checks passed after decoupling protocol URL validation from the audio/WebSocket import path, including 20 independent Qt handoff runs. Physical microphone/WASAPI translation, hosted pairing, floating widget operation, network and logout recovery, 30 real phrases, and a sustained 30-minute session remain **NOT VERIFIED**. **Decision: NOT READY** until those real-device gates pass; do not publish a portable release.
+
 ## Phase 36 release-candidate evidence
 
 | Gate | Status | Evidence |
