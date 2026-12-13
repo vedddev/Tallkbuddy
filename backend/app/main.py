@@ -77,7 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     }
     application.state.ai_user_limiter = SlidingWindowRateLimiter(settings.ai_user_rate_limit, settings.ai_rate_window_seconds)
     application.state.ai_interim_limiter = SlidingWindowRateLimiter(max(1, settings.ai_user_rate_limit // 2), settings.ai_rate_window_seconds)
-    application.state.websocket_connections = ConnectionRegistry(settings.ws_max_connections_per_user)
+    application.state.websocket_connections = ConnectionRegistry(settings.ws_max_connections_per_user, settings.ws_max_connections_total)
     application.state.ai_provider_slots = asyncio.Semaphore(settings.ai_max_concurrent_provider_calls)
     application.state.meeting_limiter = SlidingWindowRateLimiter(settings.meeting_rate_limit, settings.meeting_rate_window_seconds)
     application.state.meeting_lock = asyncio.Lock()

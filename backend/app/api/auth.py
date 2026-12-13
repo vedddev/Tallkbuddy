@@ -11,9 +11,11 @@ from app.auth.schemas import LoginRequest, MessageResponse, RegistrationRequest,
 from app.auth.security import CSRF_COOKIE_NAME, SESSION_COOKIE_NAME, csrf_token_for_session
 from app.auth.service import (
     DuplicateEmailError,
+    InvalidInvitationError,
     authenticate_user,
     create_session,
     register_user,
+    register_invited_user,
     revoke_session,
 )
 from app.core.config import Settings
@@ -68,7 +70,8 @@ def limit_registration(request: Request) -> None:
 
 
 def require_registration_enabled(request: Request) -> None:
-    if not request.app.state.settings.registration_enabled:
+    settings = request.app.state.settings
+    if not settings.registration_enabled and not settings.beta_invites_enabled:
         raise HTTPException(status_code=403, detail="Registration is closed")
 
 
@@ -97,10 +100,18 @@ def _set_auth_cookies(response: Response, token: str, settings: Settings) -> Non
 )
 async def register(
     payload: RegistrationRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db_session),
 ) -> User:
     try:
+        if request.app.state.settings.beta_invites_enabled:
+            user = await register_invited_user(db, payload)
+            request.app.state.metrics.increment("beta_invites_redeemed")
+            return user
         return await register_user(db, payload)
+    except InvalidInvitationError:
+        request.app.state.metrics.increment("beta_invites_rejected")
+        raise HTTPException(status_code=403, detail="Invalid or expired invitation") from None
     except DuplicateEmailError:
         raise HTTPException(status_code=409, detail="Email already registered") from None
 

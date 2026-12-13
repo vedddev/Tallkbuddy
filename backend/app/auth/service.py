@@ -2,18 +2,62 @@
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.auth.schemas import RegistrationRequest
 from app.auth.security import hash_password, hash_session_token, new_session_token, verify_password
-from app.db.models import User, UserSession
+from app.db.models import BetaInvitation, User, UserSession
+from app.auth.invites import invitation_digest
 
 
 class DuplicateEmailError(Exception):
     """The requested email is already registered."""
+
+
+class InvalidInvitationError(Exception):
+    """Invitation is absent, mismatched, expired, revoked, or already used."""
+
+
+async def register_invited_user(db: AsyncSession, payload: RegistrationRequest) -> User:
+    """Consume the code and create the account in one transaction."""
+    if not payload.invitation_code:
+        raise InvalidInvitationError
+    now = datetime.now(timezone.utc)
+    # Password hashing occurs before the conditional update; a racing request
+    # must still win the same atomic database predicate to create an account.
+    password_hash = await hash_password(payload.password)
+    result = await db.execute(
+        update(BetaInvitation)
+        .where(
+            BetaInvitation.code_hash == invitation_digest(payload.invitation_code),
+            BetaInvitation.email == str(payload.email),
+            BetaInvitation.expires_at > now,
+            BetaInvitation.used_at.is_(None),
+            BetaInvitation.revoked_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+    if result.rowcount != 1:
+        await db.rollback()
+        raise InvalidInvitationError
+    user = User(name=payload.name, email=str(payload.email), password_hash=password_hash)
+    db.add(user)
+    try:
+        await db.flush()
+        await db.execute(
+            update(BetaInvitation)
+            .where(BetaInvitation.code_hash == invitation_digest(payload.invitation_code))
+            .values(used_by_user_id=user.id)
+        )
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise DuplicateEmailError from None
+    await db.refresh(user)
+    return user
 
 
 async def register_user(db: AsyncSession, payload: RegistrationRequest) -> User:

@@ -103,10 +103,12 @@ async def desktop_exchange(payload: ExchangeRequest, request: Request, response:
     client_ip = request.client.host if request.client else "unknown"
     retry_after = request.app.state.desktop_exchange_limiter.retry_after(client_ip)
     if retry_after is not None:
+        request.app.state.metrics.increment("desktop_pairing_failures")
         raise HTTPException(429, detail="Too many desktop authorization attempts",
                             headers={"Retry-After": str(retry_after)})
     pending = request.app.state.desktop_authorization.consume(payload.code)
     if pending is None:
+        request.app.state.metrics.increment("desktop_pairing_failures")
         raise HTTPException(401, detail="Desktop authorization expired or already used")
     active = await db.execute(
         select(UserSession, User).join(User, UserSession.user_id == User.id).where(
@@ -119,6 +121,7 @@ async def desktop_exchange(payload: ExchangeRequest, request: Request, response:
         ).with_for_update(of=UserSession))
     row = active.one_or_none()
     if row is None:
+        request.app.state.metrics.increment("desktop_pairing_failures")
         raise HTTPException(401, detail="Browser session is no longer active")
     browser_session, user = row
     token = await create_session(db, user, request.app.state.settings.auth_session_days,

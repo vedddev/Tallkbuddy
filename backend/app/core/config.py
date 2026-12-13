@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     auth_login_rate_limit: int = Field(default=10, ge=1)
     auth_register_rate_limit: int = Field(default=5, ge=1)
     auth_registration_enabled: bool | None = None
+    beta_invites_enabled: bool = False
     auth_rate_window_seconds: int = Field(default=60, ge=1)
     auth_cookie_secure: bool | None = None
     auth_cookie_samesite: Literal["lax", "strict"] = "lax"
@@ -80,6 +81,7 @@ class Settings(BaseSettings):
     ws_max_audio_bytes: int = Field(default=1024 * 1024, ge=1024, le=10 * 1024 * 1024)
     ws_max_control_bytes: int = Field(default=2048, ge=128, le=16384)
     ws_max_connections_per_user: int = Field(default=2, ge=1, le=20)
+    ws_max_connections_total: int = Field(default=12, ge=1, le=100)
     ws_max_chunks: int = Field(default=100, ge=1, le=10000)
     ws_idle_timeout_seconds: float = Field(default=60.0, ge=1.0, le=3600.0)
     ws_processing_timeout_seconds: float = Field(default=120.0, ge=1.0, le=600.0)
@@ -114,6 +116,8 @@ class Settings(BaseSettings):
 
         if "*" in self.cors_origins:
             raise RuntimeError("Wildcard credentialed CORS is not allowed")
+        if self.beta_invites_enabled and self.registration_enabled:
+            raise RuntimeError("Beta invitations require unrestricted registration to be disabled")
         if self.app_env != "production":
             return
         if self.diagnostics_system_enabled:

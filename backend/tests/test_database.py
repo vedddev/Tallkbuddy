@@ -32,6 +32,7 @@ def test_model_tables_constraints_and_timestamps() -> None:
         "translation_sessions",
         "translation_messages",
         "glossary_entries",
+        "beta_invitations",
     }
 
     users = Base.metadata.tables["users"]
@@ -53,13 +54,14 @@ def test_model_tables_constraints_and_timestamps() -> None:
         "translation_sessions": ("user_id", "users.id"),
         "translation_messages": ("session_id", "translation_sessions.id"),
         "glossary_entries": ("user_id", "users.id"),
+        "beta_invitations": ("used_by_user_id", "users.id"),
     }
     for table_name, (column_name, target) in expected_foreign_keys.items():
         table = Base.metadata.tables[table_name]
         foreign_key = next(iter(table.c[column_name].foreign_keys))
         assert isinstance(foreign_key, ForeignKey)
         assert foreign_key.target_fullname == target
-        assert foreign_key.ondelete == "CASCADE"
+        assert foreign_key.ondelete == ("SET NULL" if table_name == "beta_invitations" else "CASCADE")
 
     for table in Base.metadata.tables.values():
         for column in table.columns:

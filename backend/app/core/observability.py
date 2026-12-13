@@ -28,6 +28,7 @@ COUNTERS = frozenset({
     "provider_input_tokens", "provider_output_tokens", "tts_characters",
     "meeting_provider_requests", "meeting_transcript_phrases", "meeting_transcript_chunks",
     "meeting_cancellations",
+    "beta_invites_redeemed", "beta_invites_rejected", "desktop_pairing_failures",
 })
 SECRET_PATTERNS = (
     re.compile(r"\bgsk_[A-Za-z0-9_-]{6,}\b"),

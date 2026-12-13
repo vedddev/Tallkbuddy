@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app.auth.security import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, SESSION_COOKIE_NAME, hash_session_token
+from app.auth.invites import issue_invitation, revoke_invitation
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.models import User, UserSession
@@ -108,6 +109,69 @@ def test_closing_registration_preserves_existing_account_login(auth_harness: Aut
     assert blocked.status_code == 403
     auth_harness.login()
     assert auth_harness.client.get("/api/auth/me").status_code == 200
+
+
+def test_beta_invitation_single_use_and_email_binding(auth_harness: AuthHarness) -> None:
+    auth_harness.client.app.state.settings.auth_registration_enabled = False
+    auth_harness.client.app.state.settings.beta_invites_enabled = True
+
+    async def create():
+        async with auth_harness.sessionmaker() as db:
+            return await issue_invitation(db, "test.user@example.com", 1)
+
+    invitation, code = auth_harness.client.portal.call(create)
+    payload = {**VALID_USER, "invitation_code": code}
+    assert auth_harness.client.post("/api/auth/register", json=VALID_USER).status_code == 403
+    assert auth_harness.client.post("/api/auth/register", json={**payload, "email": "other@example.com"}).status_code == 403
+    assert auth_harness.client.post("/api/auth/register", json=payload).status_code == 201
+    assert auth_harness.client.post("/api/auth/register", json=payload).status_code == 403
+    auth_harness.login()
+    assert auth_harness.client.get("/api/auth/me").status_code == 200
+
+    async def check():
+        async with auth_harness.sessionmaker() as db:
+            from app.db.models import BetaInvitation
+            stored = await db.get(BetaInvitation, invitation.id)
+            assert stored is not None and stored.used_at is not None
+            assert stored.used_by_user_id is not None
+            assert code != stored.code_hash
+
+    auth_harness.client.portal.call(check)
+
+
+def test_beta_invitation_expiry_and_revocation(auth_harness: AuthHarness) -> None:
+    auth_harness.client.app.state.settings.auth_registration_enabled = False
+    auth_harness.client.app.state.settings.beta_invites_enabled = True
+
+    async def create_and_revoke():
+        async with auth_harness.sessionmaker() as db:
+            expired, expired_code = await issue_invitation(db, "test.user@example.com", 1)
+            expired.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            await db.commit()
+            revoked, revoked_code = await issue_invitation(db, "test.user@example.com", 1)
+            assert await revoke_invitation(db, revoked.id)
+            assert not await revoke_invitation(db, revoked.id)
+            return expired_code, revoked_code
+
+    expired_code, revoked_code = auth_harness.client.portal.call(create_and_revoke)
+    for code in (expired_code, revoked_code):
+        assert auth_harness.client.post("/api/auth/register", json={**VALID_USER, "invitation_code": code}).status_code == 403
+
+
+def test_beta_invitation_preserves_origin_and_registration_rate_limits(auth_harness: AuthHarness) -> None:
+    auth_harness.client.app.state.settings.auth_registration_enabled = False
+    auth_harness.client.app.state.settings.beta_invites_enabled = True
+    denied = auth_harness.client.post("/api/auth/register", json=VALID_USER, headers={"Origin": "https://untrusted.example"})
+    assert denied.status_code == 403 and denied.json()["detail"] == "Untrusted origin"
+    auth_harness.client.app.state.auth_limiters["register"].limit = 1
+    assert auth_harness.client.post("/api/auth/register", json=VALID_USER).status_code == 403
+    assert auth_harness.client.post("/api/auth/register", json=VALID_USER).status_code == 429
+
+
+def test_beta_mode_rejects_unrestricted_registration_configuration() -> None:
+    with pytest.raises(RuntimeError, match="unrestricted registration"):
+        Settings(_env_file=None, app_env="test", auth_registration_enabled=True,
+                 beta_invites_enabled=True).validate_deployment()
 
 
 def test_duplicate_email_registration_returns_conflict(auth_harness: AuthHarness) -> None:
