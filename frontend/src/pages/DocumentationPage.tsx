@@ -36,7 +36,7 @@ function DocumentationNav() {
   }, [menuOpen])
   const items = [
     { label: 'Documentation', to: '/docs' }, { label: 'Features', to: '/#features' },
-    { label: 'FAQ', to: '/#faq' }, { label: 'Changelog', to: '/docs/changelog' },
+    { label: 'Troubleshooting', to: '/docs/troubleshooting' }, { label: 'Changelog', to: '/docs/changelog' },
   ]
   return <header className="docs-nav"><div className="docs-container docs-nav-inner">
     <Logo />

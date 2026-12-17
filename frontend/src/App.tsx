@@ -9,7 +9,6 @@ import { ThemeProvider } from './contexts/ThemeContext'
 import { FeatureMemoryProvider } from './contexts/FeatureMemoryContext'
 import { OnboardingProvider } from './contexts/OnboardingContext'
 import { AuthPage } from './pages/AuthPage'
-import { LandingPage } from './pages/LandingPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { TranslatePage } from './pages/TranslatePage'
 
@@ -18,11 +17,11 @@ function PageMetadata() {
   useEffect(() => {
     const landing = pathname === '/'
     const docs = pathname === '/docs' || pathname.startsWith('/docs/')
-    document.title = landing ? 'TalkBuddy — Speak your language. Connect with the world.' : docs ? 'Documentation | TalkBuddy' : `${pathname === '/dashboard' ? 'Dashboard' : pathname === '/login' ? 'Sign In' : pathname === '/register' ? 'Create Account' : 'Workspace'} | TalkBuddy`
+    document.title = landing ? 'TalkBuddy — Different languages. One conversation.' : docs ? 'Documentation | TalkBuddy' : `${pathname === '/dashboard' ? 'Dashboard' : pathname === '/login' ? 'Sign In' : pathname === '/register' ? 'Create Account' : 'Workspace'} | TalkBuddy`
     const values = [
       ['meta[name="description"]', landing ? 'Translate conversations in real time, understand multilingual meetings, and communicate naturally with AI-powered interpretation.' : docs ? 'Practical TalkBuddy guides for interpretation, captions, privacy, and troubleshooting.' : 'Your private TalkBuddy translation workspace.'],
       ['meta[name="robots"]', landing || docs ? 'index,follow' : 'noindex,nofollow'],
-      ['meta[property="og:title"]', landing ? 'TalkBuddy — Speak your language. Connect with the world.' : docs ? 'TalkBuddy Documentation' : 'TalkBuddy workspace'],
+      ['meta[property="og:title"]', landing ? 'TalkBuddy — Different languages. One conversation.' : docs ? 'TalkBuddy Documentation' : 'TalkBuddy workspace'],
       ['meta[property="og:description"]', landing ? 'Translate conversations, follow multilingual meetings, and hear local interpretation where a compatible voice is available.' : docs ? 'Find practical guides to TalkBuddy interpretation, captions, and privacy.' : 'Your private TalkBuddy translation workspace.'],
     ] as const
     values.forEach(([selector, content]) => document.querySelector<HTMLMetaElement>(selector)?.setAttribute('content', content))
@@ -43,6 +42,7 @@ const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage').then((modul
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then((module) => ({ default: module.HelpPage })))
 const DocumentationPage = lazy(() => import('./pages/DocumentationPage').then((module) => ({ default: module.DocumentationPage })))
+const ImmersiveLandingPage = lazy(() => import('./pages/immersive/ImmersiveLandingPage').then((module) => ({ default: module.ImmersiveLandingPage })))
 
 function PrivateLayout() {
   const { user, loading } = useAuth()
@@ -62,7 +62,7 @@ function WorkspaceRoute() {
 function createRouter() {
   return createBrowserRouter(createRoutesFromElements(<>
     <Route element={<RootLayout />}>
-    <Route path="/" element={<LandingPage />} />
+    <Route path="/" element={<Suspense fallback={<TalkBuddyLoader label="Loading TalkBuddy" fullPage />}><ImmersiveLandingPage /></Suspense>} />
     <Route path="/docs" element={<Suspense fallback={<TalkBuddyLoader label="Loading documentation" fullPage />}><DocumentationPage /></Suspense>} />
     <Route path="/docs/:slug" element={<Suspense fallback={<TalkBuddyLoader label="Loading documentation" fullPage />}><DocumentationPage /></Suspense>} />
     <Route path="/login" element={<AuthPage mode="login" />} />

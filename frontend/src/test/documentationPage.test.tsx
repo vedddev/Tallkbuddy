@@ -77,7 +77,7 @@ it('navigates from public docs to the landing page sections', async () => {
   fireEvent.click(within(nav).getByRole('link', { name: 'Features' }))
   await waitFor(() => expect(window.location.pathname).toBe('/'))
   expect(window.location.hash).toBe('#features')
-  expect(screen.getByRole('heading', { name: 'One workspace for multilingual conversations' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'One world. More voices.' })).toBeInTheDocument()
 })
 
 it('lists language options from the shared registry rather than a second hardcoded list', async () => {

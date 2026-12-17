@@ -28,5 +28,5 @@ it('redirects a signed-out visitor and opens the workspace after login', async (
   document.cookie = 'talkbuddy_csrf=test-token'
   fireEvent.click(screen.getByRole('button', { name: 'User profile' }))
   fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[1])
-  await waitFor(() => expect(screen.getByRole('heading', { name: /Speak your language/i })).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('heading', { name: /Different languages. One conversation./i })).toBeInTheDocument())
 })
