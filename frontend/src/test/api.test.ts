@@ -45,4 +45,12 @@ describe('typed API client', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')))
     await expect(apiRequest('/api/auth/me')).rejects.toBeInstanceOf(ApiError)
   })
+
+  it('turns an origin rejection into an actionable error without weakening the request', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({ detail: 'Untrusted origin' }) }))
+    await expect(api.login('nobody@example.com', 'invalid-password')).rejects.toMatchObject({
+      status: 403,
+      message: expect.stringContaining('configured site address'),
+    })
+  })
 })

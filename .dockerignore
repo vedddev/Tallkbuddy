@@ -17,3 +17,5 @@
 backend/tests
 desktop_bridge
 docs
+backups
+**/*.dump

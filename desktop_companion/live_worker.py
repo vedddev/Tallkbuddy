@@ -14,12 +14,31 @@ from desktop_companion.audio_sources import CaptureSource
 from desktop_companion.playback import play_translated_wav
 
 
+def phrase_timing(phrase: CapturedPhrase, response: object, caption_at_ms: float) -> dict[str, float | None] | None:
+    """Client durations use one monotonic clock; server stages come from the response."""
+    submitted = getattr(response, "submitted_at_ms", None)
+    if not isinstance(submitted, (float, int)):
+        return None
+    return {
+        "capture_ms": phrase.capture_duration_ms,
+        "finalize_ms": max(0.0, phrase.emitted_at_ms - phrase.speech_end_at_ms),
+        "queue_ms": max(0.0, submitted - phrase.emitted_at_ms),
+        "socket_roundtrip_ms": getattr(response, "websocket_roundtrip_ms", None),
+        "stt_ms": getattr(response, "stt_ms", None),
+        "translation_ms": getattr(response, "translation_ms", None),
+        "tts_ms": getattr(response, "tts_ms", None),
+        "caption_ms": max(0.0, caption_at_ms - phrase.speech_end_at_ms),
+        "playback_ms": None,
+    }
+
+
 class LiveWorker(QThread):
     state_changed = Signal(str)
     caption = Signal(str, str, str, str)
     level_changed = Signal(float)
     warning = Signal(str)
     counters = Signal(int, int)
+    timing = Signal(object)
 
     def __init__(self, source: CaptureSource, connection_factory: Callable[[], TranslationConnection],
                  *, playback_output: AudioDevice | None = None,
@@ -155,14 +174,22 @@ class LiveWorker(QThread):
                     break
                 self.caption.emit(response.original, response.translated,
                                   response.detected_language or "Unknown", connection.target)
+                measurements = phrase_timing(phrase, response, time.perf_counter() * 1000)
+                if measurements is not None:
+                    self.timing.emit(measurements)
                 self.completed += 1
                 if response.speech_error:
                     self.warning.emit("Translated captions are available; speech synthesis is unavailable.")
                 if response.wav_bytes is not None and self.playback_output is not None and not self._user_paused:
                     self.pause_event.set()  # microphone suppression during local translated playback
                     try:
+                        def playback_started() -> None:
+                            self.state_changed.emit("playing")
+                            if measurements is not None:
+                                self.timing.emit({**measurements,
+                                                  "playback_ms": max(0.0, time.perf_counter() * 1000 - phrase.speech_end_at_ms)})
                         self.playback(response.wav_bytes, self.playback_output, self.playback_cancel,
-                                      on_started=lambda: self.state_changed.emit("playing"))
+                                      on_started=playback_started)
                     finally:
                         with self._lock:
                             if not self._user_paused and not self.stop_event.is_set():

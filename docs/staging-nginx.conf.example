@@ -1,0 +1,34 @@
+# Host Nginx for a PRIVATE staging VPS. Replace STAGING_HOST and certificate paths.
+# Create /etc/nginx/talkbuddy-staging-allowlist.conf with explicit `allow CIDR;`
+# entries before enabling this site. A missing allowlist prevents Nginx startup.
+# Use a valid TLS certificate trusted by browsers and Windows Desktop.
+map $http_upgrade $talkbuddy_connection_upgrade { default upgrade; '' close; }
+
+server {
+    listen 443 ssl;
+    server_name STAGING_HOST;
+    ssl_certificate /etc/letsencrypt/live/STAGING_HOST/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/STAGING_HOST/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    include /etc/nginx/talkbuddy-staging-allowlist.conf;
+    deny all;
+    access_log off;
+    client_max_body_size 11m;
+    add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $talkbuddy_connection_upgrade;
+        proxy_read_timeout 190s;
+    }
+}

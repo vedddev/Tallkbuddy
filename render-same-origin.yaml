@@ -1,0 +1,38 @@
+# Manual alternative if the Vercel Hobby terms do not fit private SaaS staging.
+# Import only after exact PUBLIC_ORIGIN and secret settings are configured.
+services:
+  - type: web
+    name: talkbuddy-same-origin-staging
+    runtime: docker
+    plan: free
+    region: singapore
+    autoDeployTrigger: off
+    dockerfilePath: ./Dockerfile.render-same-origin
+    dockerContext: .
+    healthCheckPath: /api/health/live
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PUBLIC_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_TLS_REQUIRED
+        value: "true"
+      - key: DATABASE_POOL_SIZE
+        value: "2"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "0"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: AUTH_REGISTRATION_ENABLED
+        value: "false"
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: WS_TICKET_ENABLED
+        value: "false"
+      - key: AI_MAX_CONCURRENT_PROVIDER_CALLS
+        value: "2"
+      - key: MEETING_MAX_CONCURRENT_REQUESTS
+        value: "1"

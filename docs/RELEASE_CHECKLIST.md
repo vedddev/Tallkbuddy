@@ -27,6 +27,8 @@ Use a disposable account, staging database, Chromium browser, real microphone, a
 
 **Decision: NOT READY for production** until the unverified release gates are passed with evidence.
 
+Phase 38I adds a private-beta check for factual caption fidelity (names, numbers, dates, code-switching), plain-text captions, per-stage diagnostics, and the non-sensitive [feedback template](PHASE_38I_BETA_FEEDBACK_TEMPLATE.md). Those live checks remain **NOT VERIFIED**; deterministic tests do not establish provider accuracy or real-device latency. See [Phase 38I report](PHASE_38I_FINAL_PRODUCT_POLISH.md).
+
 ## Windows desktop portable release gates (Phase 35)
 
 | Gate | Status | Evidence needed |
@@ -42,6 +44,10 @@ Use a disposable account, staging database, Chromium browser, real microphone, a
 | PostgreSQL migration, backup, and restore | PASS in disposable hosted stack; production NOT VERIFIED | [Linux run 48471194653](https://github.com/vedddev/Tallkbuddy/actions/runs/48471194653), separate restore database and consistency checks. |
 
 Do not publish a GitHub Release or label the desktop app production-ready until these gates are resolved. See [Phase 35 instructions](PHASE_35_WINDOWS_PACKAGING.md).
+
+## Phase 39 Windows private beta
+
+The current [Phase 39 evidence matrix](PHASE_39_PRIVATE_BETA_READINESS.md) is authoritative for the Windows private beta decision. Local code checks passed after decoupling protocol URL validation from the audio/WebSocket import path, including 20 independent Qt handoff runs. [Hosted CI #84](https://github.com/vedddev/Tallkbuddy/actions/runs/49114298878) and [portable build #12](https://github.com/vedddev/Tallkbuddy/actions/runs/49114405134) passed on code revision `3d96444`. [Artifact 16676785852](https://github.com/vedddev/Tallkbuddy/actions/runs/49114405134/artifacts/16676785852) contains the inner portable ZIP with SHA-256 `6df92d135017ec21e1ab7c4f567e4ddd3c3f14254d276e8060dc984ee800ce5a`. Physical microphone/WASAPI translation, hosted pairing, floating widget operation, network and logout recovery, 30 real phrases, and a sustained 30-minute session remain **NOT VERIFIED**. **Decision: NOT READY** until those real-device gates pass; do not publish a portable release.
 
 ## Phase 36 release-candidate evidence
 

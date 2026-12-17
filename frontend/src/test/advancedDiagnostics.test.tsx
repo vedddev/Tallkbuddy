@@ -55,6 +55,20 @@ it('previews diagnostics before allowing a local JSON or TXT download', () => {
   expect(screen.getByText('Audio worklet buffer').nextElementSibling).toHaveTextContent('0/8')
 })
 
+it('shows measured stage medians and p95 with sample counts', () => {
+  const base = timingRecord(1, result)
+  render(<LatencyDiagnostics records={[
+    { ...base, id: 1, captionMs: 100, sttMs: 50, speechEndToSubmitMs: 20 },
+    { ...base, id: 2, captionMs: 300, sttMs: 150, speechEndToSubmitMs: 40 },
+  ]} connection="Connected" onReset={vi.fn()} />)
+  fireEvent.click(screen.getByText(/Diagnostics/))
+  expect(screen.getByRole('table', { name: 'Recent stage latency' })).toBeInTheDocument()
+  const sttRow = screen.getByRole('row', { name: /Speech recognition \(STT\)/ })
+  expect(sttRow).toHaveTextContent('2')
+  expect(sttRow).toHaveTextContent('100 ms')
+  expect(sttRow).toHaveTextContent('145 ms')
+})
+
 it('accepts bounded AudioWorklet queue diagnostics and rejects malformed values', () => {
   const samples = new Float32Array([0.1])
   expect(unpackAudioBlock({ samples, droppedSamples: 0, pendingBlocks: 8 })?.pendingBlocks).toBe(8)

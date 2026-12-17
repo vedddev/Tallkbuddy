@@ -19,4 +19,4 @@ COPY --chown=talkbuddy:talkbuddy backend/alembic.ini /app/backend/alembic.ini
 COPY --chown=talkbuddy:talkbuddy shared /app/shared
 USER talkbuddy
 EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--ws", "websockets", "--ws-max-size", "1048576", "--ws-max-queue", "4", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--ws", "websockets", "--ws-max-size", "1048576", "--ws-max-queue", "4", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]

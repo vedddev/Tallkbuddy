@@ -10,6 +10,7 @@ class RegistrationRequest(BaseModel):
     name: str = Field(min_length=2, max_length=255)
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
+    invitation_code: str | None = Field(default=None, min_length=20, max_length=128)
 
     @field_validator("name")
     @classmethod

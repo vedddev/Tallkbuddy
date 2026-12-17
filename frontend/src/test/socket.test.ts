@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TranslationSocket, socketCloseMessage } from '../lib/socket'
+import { TranslationSocket, socketCloseMessage, resolveWebSocketOrigin } from '../lib/socket'
 import { languageRegistry } from '../lib/languageRegistry'
 import type { SocketMessage } from '../lib/types'
 
@@ -20,9 +20,53 @@ class FakeWebSocket {
   receive(message: object) { this.onmessage?.({ data: JSON.stringify(message) }) }
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 describe('translation socket protocol', () => {
+  it('requires an exact HTTPS origin for split production WebSockets', () => {
+    expect(resolveWebSocketOrigin('https://api.example', 'https://app.example', true)).toBe('https://api.example')
+    expect(() => resolveWebSocketOrigin('http://api.example', 'https://app.example', true)).toThrow()
+    expect(() => resolveWebSocketOrigin('https://api.example/path', 'https://app.example', true)).toThrow()
+    expect(() => resolveWebSocketOrigin('https://user:password@api.example', 'https://app.example', true)).toThrow()
+  })
+  it('obtains a same-origin one-use ticket before opening direct WSS', async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_WS_ORIGIN', 'https://backend.example')
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    const fetchMock = vi.fn().mockResolvedValue({ status: 200, ok: true, json: async () => ({ ticket: 'one-use-ticket', expires_in: 30 }) })
+    vi.stubGlobal('fetch', fetchMock)
+    document.cookie = 'talkbuddy_csrf=csrf-test-value'
+    const { TranslationSocket: SplitSocket } = await import('../lib/socket')
+    const previous = FakeWebSocket.instance
+    const socket = new SplitSocket({ onMessage: vi.fn(), onClose: vi.fn(), onDrop: vi.fn() })
+    const connected = socket.connect({ source_language: 'auto', target_language: 'hi', save_history: false })
+    await vi.waitFor(() => expect(FakeWebSocket.instance).not.toBe(previous))
+    const transport = FakeWebSocket.instance
+    expect(transport.url).toBe('wss://backend.example/ws/translate')
+    expect(fetchMock).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/api/ws-ticket' }), expect.objectContaining({ method: 'POST', credentials: 'include' }))
+    transport.open()
+    expect(JSON.parse(transport.sent[0] as string)).toEqual({ type: 'authenticate', ticket: 'one-use-ticket' })
+    expect(JSON.parse(transport.sent[1] as string).type).toBe('start')
+    transport.receive({ type: 'ready', target_language: 'hi', source_language: null, audio_format: 'wav' })
+    await connected
+    socket.close()
+  })
+  it('cancels a pending ticket request on Stop without opening WSS', async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_WS_ORIGIN', 'https://backend.example')
+    const openSocket = vi.fn()
+    vi.stubGlobal('WebSocket', openSocket)
+    vi.stubGlobal('fetch', vi.fn((_url: URL, options: RequestInit) => new Promise((_resolve, reject) => {
+      options.signal?.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')))
+    })))
+    document.cookie = 'talkbuddy_csrf=csrf-test-value'
+    const { TranslationSocket: SplitSocket } = await import('../lib/socket')
+    const socket = new SplitSocket({ onMessage: vi.fn(), onClose: vi.fn(), onDrop: vi.fn() })
+    const connecting = socket.connect({ source_language: 'auto', target_language: 'hi', save_history: false })
+    socket.close()
+    await expect(connecting).rejects.toThrow(/cancelled/i)
+    expect(openSocket).not.toHaveBeenCalled()
+  })
   it('distinguishes transport reset, restart, policy rejection, and intentional Stop', async () => {
     vi.stubGlobal('WebSocket', FakeWebSocket)
     const onClose = vi.fn()

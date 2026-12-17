@@ -52,6 +52,6 @@ it('routes an unknown URL to the public landing page', async () => {
   vi.spyOn(api, 'me').mockRejectedValue(new ApiError(401, 'Not authenticated'))
   window.history.replaceState({}, '', '/not-a-route')
   render(<App />)
-  expect(await screen.findByRole('heading', { name: /Speak your language. Connect with the world./ })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: /Different languages. One conversation./ })).toBeInTheDocument()
   expect(window.location.pathname).toBe('/')
 })

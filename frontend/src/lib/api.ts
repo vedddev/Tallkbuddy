@@ -51,7 +51,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const content = await response.json().catch(() => null) as { detail?: unknown } | null
   if (!response.ok) {
     const detail = content?.detail
-    const message = typeof detail === 'string'
+    const message = response.status === 403 && detail === 'Untrusted origin'
+      ? 'This page address is not approved by TalkBuddy. Open the configured site address and try again.'
+      : typeof detail === 'string'
       ? detail
       : Array.isArray(detail)
         ? detail.map((item) => item.msg).filter(Boolean).join('. ')
@@ -71,7 +73,7 @@ export const api = {
   health: () => apiRequest<{ status: 'ok' }>('/api/health'),
   me: () => apiRequest<User>('/api/auth/me'),
   login: (email: string, password: string) => apiRequest<User>('/api/auth/login', { method: 'POST', body: { email, password } }),
-  register: (name: string, email: string, password: string) => apiRequest<User>('/api/auth/register', { method: 'POST', body: { name, email, password } }),
+  register: (name: string, email: string, password: string, invitation_code?: string) => apiRequest<User>('/api/auth/register', { method: 'POST', body: { name, email, password, ...(invitation_code ? { invitation_code } : {}) } }),
   logout: () => apiRequest<{ message: string }>('/api/auth/logout', { method: 'POST' }),
   preferences: () => apiRequest<Preferences>('/api/preferences'),
   updatePreferences: (updates: Partial<Preferences>) => apiRequest<Preferences>('/api/preferences', { method: 'PATCH', body: updates }),

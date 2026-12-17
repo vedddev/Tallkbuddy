@@ -42,3 +42,8 @@ export function useFeatureMemory(): FeatureMemory {
   if (!value) throw new Error('FeatureMemoryProvider is required')
   return value
 }
+
+/** Public or isolated help views can omit workspace-only diagnostics. */
+export function useOptionalFeatureMemory(): FeatureMemory | null {
+  return useContext(Context)
+}

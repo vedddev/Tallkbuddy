@@ -16,6 +16,8 @@ node_modules/
 frontend/dist/
 desktop_bridge/test-tone.wav
 frontend/.npm-cache/
+frontend/previews/
+frontend/.browser-test-profile/
 *.tsbuildinfo
 frontend/vite.config.js
 frontend/vite.config.d.ts
@@ -40,3 +42,5 @@ Thumbs.db
 
 # Local logs
 *.log
+backups/
+*.dump

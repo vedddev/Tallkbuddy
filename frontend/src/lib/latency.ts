@@ -124,7 +124,7 @@ export function latencySummary(records: PhraseTimingRecord[]) {
 }
 
 /** Session-only rolling statistics; null means no measurement was available. */
-export function advancedLatencyStats(records: PhraseTimingRecord[], field: 'captionMs' | 'totalMs' | 'sttMs' | 'translationMs' | 'ttsMs' | 'roundTripMs' | 'queueWaitMs') {
+export function advancedLatencyStats(records: PhraseTimingRecord[], field: 'captionMs' | 'totalMs' | 'sttMs' | 'translationMs' | 'ttsMs' | 'roundTripMs' | 'queueWaitMs' | 'speechEndToSubmitMs' | 'audioQueueWaitMs') {
   const values = records.map((record) => record[field]).filter((value): value is number =>
     value !== null && Number.isFinite(value) && value >= 0)
   return {

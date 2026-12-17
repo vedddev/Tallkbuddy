@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, AudioLines, Eye, EyeOff, Moon, Sun } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '../components/Logo'
@@ -16,18 +16,21 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [invitationCode, setInvitationCode] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
+  const submissionInFlight = useRef(false)
   const [error, setError] = useState('')
   if (user) return <Navigate to={returnTo} replace />
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (busy) return
+    if (submissionInFlight.current) return
+    submissionInFlight.current = true
     setBusy(true); setError('')
     try {
       if (mode === 'register') {
-        await register(name.trim(), email.trim(), password)
+        await register(name.trim(), email.trim(), password, invitationCode.trim() || undefined)
         navigate('/login', { state: { registered: true, from: returnTo } })
       } else {
         await login(email.trim(), password)
@@ -35,7 +38,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not continue. Please try again.')
-    } finally { setBusy(false) }
+    } finally { submissionInFlight.current = false; setBusy(false) }
   }
 
   return <div className="min-h-screen bg-canvas text-foreground">
@@ -60,6 +63,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <form onSubmit={(event) => void submit(event)} className="mt-6 space-y-5">
           {mode === 'register' && <Input id="auth-name" label="Your name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" minLength={2} maxLength={255} required disabled={busy} placeholder="Your name" />}
           <Input id="auth-email" label="Email address" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required disabled={busy} placeholder="you@example.com" />
+          {mode === 'register' && <Input id="auth-invitation" label="Private beta invitation code (if required)" value={invitationCode} onChange={(event) => setInvitationCode(event.target.value)} autoComplete="off" maxLength={128} disabled={busy} placeholder="Code from your invitation" />}
           <div className="grid gap-1.5"><label htmlFor="auth-password" className="text-sm font-medium">Password</label><div className="relative"><input id="auth-password" className="field w-full pr-12" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 12 : undefined} maxLength={128} required disabled={busy} aria-describedby={mode === 'register' ? 'password-hint' : undefined} placeholder={mode === 'register' ? 'At least 12 characters' : 'Enter your password'} /><button type="button" className="icon-btn absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} disabled={busy}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>{mode === 'register' && <p id="password-hint" className="text-xs text-muted">Use at least 12 characters.</p>}</div>
           <Button type="submit" variant="primary" busy={busy} className="w-full">{busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account'}{!busy && <ArrowRight size={16} aria-hidden="true" />}</Button>
         </form>

@@ -93,7 +93,7 @@ it('warns before leaving active interpretation for the public landing page', asy
   fireEvent.click(screen.getByRole('button', { name: 'User profile' }))
   fireEvent.click(screen.getByRole('link', { name: 'Public site' }))
   fireEvent.click(screen.getByRole('button', { name: 'End session and leave' }))
-  expect(await screen.findByRole('heading', { name: /Speak your language/i })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: /Different languages. One conversation./i }, { timeout: 5000 })).toBeInTheDocument()
   await waitFor(() => expect(capture.stop).toHaveBeenCalledOnce())
 })
 

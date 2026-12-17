@@ -183,7 +183,20 @@ def test_loopback_audio_block_queue_is_bounded_and_counts_drops():
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication
-from desktop_companion.live_worker import LiveWorker
+from desktop_companion.live_worker import LiveWorker, phrase_timing
+
+
+def test_phrase_timing_uses_only_local_monotonic_durations_and_server_stages():
+    from desktop_bridge.microphone import CapturedPhrase
+    phrase = CapturedPhrase("phrase-1", b"RIFF", 8000.0, 1000.0, 1700.0)
+    response = SimpleNamespace(submitted_at_ms=1800.0, websocket_roundtrip_ms=2100.0,
+                               stt_ms=900, translation_ms=600, tts_ms=None)
+    measured = phrase_timing(phrase, response, 4000.0)
+    assert measured == {"capture_ms": 8000.0, "finalize_ms": 700.0, "queue_ms": 100.0,
+                        "socket_roundtrip_ms": 2100.0, "stt_ms": 900,
+                        "translation_ms": 600, "tts_ms": None,
+                        "caption_ms": 3000.0, "playback_ms": None}
+    assert phrase_timing(phrase, SimpleNamespace(), 4000.0) is None
 
 
 @pytest.fixture(scope="session", autouse=True)

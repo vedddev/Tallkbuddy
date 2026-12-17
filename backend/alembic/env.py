@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import get_settings
 from app.db.base import Base
 from app.db import models  # noqa: F401 - register ORM tables in Base.metadata
+from app.db.session import database_connection_options
 
 
 config = context.config
@@ -52,7 +53,8 @@ def do_run_migrations(connection: Connection) -> None:
 async def run_async_migrations() -> None:
     """Apply migrations using a short-lived async engine."""
 
-    engine = create_async_engine(database_url(), poolclass=pool.NullPool)
+    url, connect_args = database_connection_options(database_url(), get_settings().database_tls_required)
+    engine = create_async_engine(url, poolclass=pool.NullPool, connect_args=connect_args)
     try:
         async with engine.connect() as connection:
             await connection.run_sync(do_run_migrations)
