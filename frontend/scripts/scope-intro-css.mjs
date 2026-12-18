@@ -16,6 +16,7 @@ root.walkRules(rule => {
     const selector = raw.trim()
     if (selector === ':root' || selector === 'html' || selector === 'body' || selector === '#root' || selector === '.site') return '.intro-site'
     if (selector.startsWith('.site ')) return `.intro-site${selector.slice(5)}`
+    if (selector.startsWith('.site:')) return `.intro-site${selector.slice(5)}`
     return `.intro-site ${selector}`
   }))].join(', ')
 })

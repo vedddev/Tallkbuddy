@@ -89,8 +89,9 @@ try {
   const assert = (condition, label) => { if (!condition) throw new Error(label); console.log('PASS', label) }
   async function capture(name) {
     const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
-    const output = join(process.cwd(), 'previews', name)
-    mkdirSync(join(process.cwd(), 'previews'), { recursive: true })
+    const directory = join(process.cwd(), 'previews', 'redesign-after', webgl ? 'webgl' : 'fallback')
+    const output = join(directory, name)
+    mkdirSync(directory, { recursive: true })
     writeFileSync(output, Buffer.from(screenshot.data, 'base64'))
     console.log('Screenshot:', output)
   }
@@ -116,12 +117,17 @@ try {
   assert(await evaluate(`[...document.querySelectorAll('a[href^="#"]')].every(link => document.querySelector(link.getAttribute('href'))) `), 'all in-page navigation targets exist')
   assert(await evaluate(`[...document.querySelectorAll('.intro-site a')].filter(link => /Documentation/.test(link.textContent)).every(link => link.getAttribute('href') === '/docs')`), 'documentation links use the local route')
   await evaluate(`document.querySelector('a[href="#features"]').click()`)
-  await delay(1200)
-  assert(await evaluate(`location.hash === '#features' && scrollY > 500`), 'anchor navigation scrolls')
+  assert(await waitFor(`location.hash === '#features' && scrollY > 500`), 'anchor navigation scrolls')
   const down = await evaluate('scrollY')
   await evaluate(`window.scrollTo({top: 0, behavior: 'instant'})`)
   await delay(450)
   assert(await evaluate('scrollY') < down, 'reverse scroll works')
+  await evaluate(`new Promise(resolve => { let step = 0; const tick = () => { window.scrollTo({top: step * 90, behavior: 'instant'}); if (++step < 10) requestAnimationFrame(tick); else resolve(true) }; requestAnimationFrame(tick) })`)
+  assert(await evaluate(`document.querySelector('.intro-site')?.dataset.activeScene === 'process'`), 'slow scroll selects the process scene')
+  await evaluate(`document.querySelector('.final-section').scrollIntoView({behavior:'instant',block:'center'})`)
+  assert(await waitFor(`document.querySelector('.intro-site')?.dataset.activeScene === 'final'`), 'fast scroll selects the final scene without stale actors')
+  await evaluate(`window.scrollTo({top:0,behavior:'instant'})`)
+  assert(await waitFor(`document.querySelector('.intro-site')?.dataset.activeScene === 'hero'`), 'reverse scroll restores the hero scene')
   await capture('interactive-hero.png')
   if (webgl) {
     await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 430 })
@@ -132,12 +138,38 @@ try {
     await capture('hero-pointer-right.png')
   }
   await evaluate(`document.querySelector('#features').scrollIntoView({behavior:'instant'})`)
-  await delay(650)
+  if (webgl) assert(await waitFor(`[...document.querySelectorAll('.globe-word')].filter(label => Number(label.style.opacity) > .12 && getComputedStyle(label).visibility !== 'hidden').length >= 5`), 'globe greetings become visible after scene activation')
+  assert(await evaluate(`(() => { const header = document.querySelector('.site-header'); const rect = header.getBoundingClientRect(); const brand = header.querySelector('.wordmark').getBoundingClientRect(); return Math.abs(rect.top) < 1 && rect.bottom > 60 && brand.top >= 0 && brand.bottom <= rect.bottom })()`), 'navigation remains fully visible while scrolling')
   await capture('interactive-globe.png')
+  if (webgl) {
+    const greetingState = await evaluate(`(() => { const labels = [...document.querySelectorAll('.globe-word')]; const visible = labels.filter(label => Number(label.style.opacity) > .12 && getComputedStyle(label).visibility !== 'hidden'); const boxes = visible.map(label => label.getBoundingClientRect()); return { total: labels.length, visible: visible.map(label => label.dataset.greeting), overlaps: boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 4 && a.bottom + 4 > b.top)) } })()`)
+    console.log('Globe greeting visibility:', greetingState)
+    assert(greetingState.total === 12, 'all twelve decorative greetings are present')
+    assert(greetingState.visible.length >= 5 && greetingState.visible.length <= 7, 'desktop globe shows five to seven greetings')
+    assert(!greetingState.overlaps, 'visible globe greetings do not overlap')
+    const seen = new Set(greetingState.visible)
+    for (let turn = 0; turn < 12; turn++) {
+      await evaluate(`document.querySelector('.globe-controls button[aria-label="Rotate globe right"]').click()`)
+      await delay(450)
+      const state = await evaluate(`(() => { const labels = [...document.querySelectorAll('.globe-word')].filter(label => Number(label.style.opacity) > .12); const boxes = labels.map(label => label.getBoundingClientRect()); return { visible: labels.map(label => label.dataset.greeting), overlaps: boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 4 && a.bottom + 4 > b.top)) } })()`)
+      state.visible.forEach(language => seen.add(language))
+      assert(!state.overlaps, `globe labels remain separated after rotation ${turn + 1}`)
+      if (turn === 5) await capture('interactive-globe-rotated.png')
+    }
+    assert(seen.size === 12, 'rotation cycles through all twelve greetings')
+  }
   await evaluate(`document.querySelector('select[aria-label="Target language"]').value = 'ja'; document.querySelector('select[aria-label="Target language"]').dispatchEvent(new Event('change', {bubbles:true})); document.querySelector('.demo-action').click()`)
   assert(await evaluate(`document.querySelector('.demo-phrase.translated p')?.textContent.includes('異なる言語')`), 'simulated translation selector and action')
   await evaluate(`document.querySelector('#tab-widget').click()`)
   assert(await evaluate(`document.querySelector('#product-panel h3')?.textContent === 'Floating captions'`), 'product tabs update')
+  await evaluate(`document.querySelector('.showcase-layout').scrollIntoView({behavior:'instant',block:'center'})`)
+  await delay(350)
+  for (const product of ['browser', 'desktop', 'widget', 'intelligence']) {
+    await evaluate(`document.querySelector('#tab-${product}').click()`)
+    assert(await waitFor(`document.querySelector('#tab-${product}')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('.product-visual-${product}')`), `${product} tab shows its own visual`)
+    await delay(120)
+    await capture(`showcase-${product}-1440.png`)
+  }
   await evaluate(`document.querySelector('.swap-button').click()`)
   assert(await evaluate(`document.querySelector('select[aria-label="Source language"]')?.value === 'ja' && document.querySelector('select[aria-label="Target language"]')?.value === 'en'`), 'demo swap button exchanges languages')
   await evaluate(`document.querySelector('#showcase').scrollIntoView({behavior:'instant'})`)
@@ -166,14 +198,22 @@ try {
     const separated = await evaluate(`(() => { const text = document.querySelector('.hero-content').getBoundingClientRect(); const visual = document.querySelector('.hero-visual').getBoundingClientRect(); return innerWidth <= 900 ? text.bottom + 16 <= visual.top : text.right + 24 <= visual.left })()`)
     assert(separated, `${width}px hero columns do not overlap`)
     assert(await evaluate(`document.querySelector('.hero-lead').getBoundingClientRect().top - document.querySelector('.hero-content h1').getBoundingClientRect().bottom >= 18`), `${width}px hero heading and description have readable spacing`)
+    if (webgl) assert(await evaluate(`(() => { const visual = document.querySelector('.hero-visual').getBoundingClientRect(); const canvas = document.querySelector('.hero-visual canvas')?.getBoundingClientRect(); return !!canvas && Math.abs(canvas.left - visual.left) < 2 && Math.abs(canvas.top - visual.top) < 2 && Math.abs(canvas.width - visual.width) < 2 && Math.abs(canvas.height - visual.height) < 2 && visual.top >= document.querySelector('.site-header').getBoundingClientRect().bottom - 1 })()`), `${width}px waveform canvas fills only the hero visual`)
     await capture(`hero-${width}.png`)
+    if (webgl && [390, 1280, 1440, 1920].includes(width)) {
+      await capture(`hero-${width}-initial.png`)
+      await delay(1300); await capture(`hero-${width}-2s.png`)
+      await delay(3000); await capture(`hero-${width}-5s.png`)
+      await delay(5000); await capture(`hero-${width}-10s.png`)
+    }
     for (const section of ['how-it-works', 'features', 'demo', 'showcase', 'final']) {
       const selector = section === 'final' ? '.final-section' : `#${section}`
       await evaluate(`document.querySelector('${selector}').scrollIntoView({behavior:'instant',block:'start'})`)
       await delay(350)
       assert(await evaluate(`(() => { const root = document.querySelector('${selector}'); const heading = root.querySelector('h2'); const bounds = heading.getBoundingClientRect(); return bounds.width > 0 && bounds.left >= -1 && bounds.right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1 })()`), `${width}px ${section} heading is visible without horizontal overflow`)
       if (['how-it-works', 'demo', 'showcase'].includes(section)) assert(await evaluate(`(() => { const root = document.querySelector('${selector}'); const heading = root.querySelector('h2').getBoundingClientRect(); const description = root.querySelector('.section-heading > p:last-child, .demo-copy > p:last-child').getBoundingClientRect(); return description.top - heading.bottom >= 18 })()`), `${width}px ${section} description clears its heading`)
-      if ([390, 768, 1440].includes(width)) await capture(`${section}-${width}.png`)
+      if (webgl && section === 'features') assert(await evaluate(`(() => { const boxes = [...document.querySelectorAll('.globe-word')].filter(label => Number(label.style.opacity) > .12).map(label => label.getBoundingClientRect()); return !boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 4 && a.bottom + 4 > b.top)) })()`), `${width}px globe greetings remain collision-free`)
+      await capture(`${section}-${width}.png`)
     }
     await evaluate(`window.scrollTo({top:0,behavior:'instant'})`)
     await delay(300)
@@ -187,16 +227,28 @@ try {
   assert(await evaluate(`matchMedia('(prefers-reduced-motion: reduce)').matches && !!document.querySelector('h1')`), 'reduced-motion preference retains page content')
   assert(await evaluate(`getComputedStyle(document.querySelector('.scroll-cue span')).animationName === 'none'`), 'reduced motion disables decorative cue animation')
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  if (webgl) {
+    await evaluate(`document.querySelector('#features').scrollIntoView({behavior:'instant',block:'start'})`)
+    await delay(350)
+    const beforeRotation = await evaluate(`document.querySelector('.globe-word[data-greeting="hi"]')?.style.transform`)
+    await evaluate(`document.querySelector('.globe-controls button[aria-label="Rotate globe right"]').click()`)
+    assert(await waitFor(`document.querySelector('.globe-word[data-greeting="hi"]')?.style.transform !== ${JSON.stringify(beforeRotation)}`), 'globe rotation buttons work with reduced motion')
+  }
   await evaluate(`window.scrollTo({top: 0, behavior: 'instant'})`)
   await delay(600)
   if (webgl) {
-    await evaluate(`document.querySelector('.scene-layer').style.cssText = 'position:absolute;top:200vh;height:100vh'`)
-    assert(await waitFor(`document.querySelector('.scene-layer')?.dataset.renderActive === 'false'`), 'off-screen scene pauses rendering')
-    await evaluate(`document.querySelector('.scene-layer').style.cssText = ''`)
-    assert(await waitFor(`document.querySelector('.scene-layer')?.dataset.renderActive === 'true'`), 'visible scene resumes rendering')
-    const lossSupported = await evaluate(`Boolean(document.querySelector('canvas')?.getContext('webgl2')?.getExtension('WEBGL_lose_context'))`)
+    await evaluate(`document.querySelector('#demo').scrollIntoView({behavior:'instant',block:'center'})`)
+    assert(await waitFor(`document.querySelector('.scene-layer')?.dataset.renderActive === 'false'`), 'WebGL pauses when only the demo is visible')
+    await evaluate(`document.querySelector('#showcase').scrollIntoView({behavior:'instant',block:'center'})`)
+    assert(await waitFor(`document.querySelector('.scene-layer')?.dataset.renderActive === 'false'`), 'showcase does not inherit particle actors')
+    await evaluate(`document.querySelector('.final-section').scrollIntoView({behavior:'instant',block:'center'})`)
+    assert(await waitFor(`document.querySelector('.scene-layer')?.dataset.renderActive === 'false'`), 'final CTA has no WebGL actors')
+    await evaluate(`window.scrollTo({top:0,behavior:'instant'})`)
+    assert(await waitFor(`document.querySelector('.hero-visual')?.dataset.renderActive === 'true'`), 'hero WebGL resumes on reverse scroll')
+    await capture('hero-return-1440.png')
+    const lossSupported = await evaluate(`Boolean(document.querySelector('.hero-visual canvas')?.getContext('webgl2')?.getExtension('WEBGL_lose_context'))`)
     if (lossSupported) {
-      await evaluate(`document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`)
+      await evaluate(`document.querySelector('.hero-visual canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`)
       assert(await waitFor(`!!document.querySelector('.static-scene')`), 'lost WebGL context switches to static fallback')
     }
   }
