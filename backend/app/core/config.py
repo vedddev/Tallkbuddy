@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     database_pool_size: int = Field(default=5, ge=1, le=50)
     database_max_overflow: int = Field(default=5, ge=0, le=50)
     database_pool_timeout_seconds: float = Field(default=5.0, ge=0.1, le=60.0)
+    database_connect_timeout_seconds: float = Field(default=15.0, ge=1.0, le=60.0)
     database_command_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
     auth_session_days: int = Field(default=7, ge=1, le=30)
     auth_login_rate_limit: int = Field(default=10, ge=1)

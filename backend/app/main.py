@@ -31,6 +31,7 @@ from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.observability import OperationalMetrics, request_id_context
 from app.core.rate_limit import SlidingWindowRateLimiter
+from app.db.readiness import DatabaseReadiness
 from app.db.session import DatabaseConfigurationError, get_engine
 from app.desktop.relay import DesktopRelay
 from app.desktop.authorization import DesktopAuthorizationCodes
@@ -43,12 +44,13 @@ from app.ws.tickets import WebSocketTickets
 
 
 @asynccontextmanager
-async def lifespan(_application: FastAPI) -> AsyncIterator[None]:
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Release pooled database connections during application shutdown."""
 
     try:
         yield
     finally:
+        await application.state.database_readiness.aclose()
         if get_engine.cache_info().currsize:
             await get_engine().dispose()
 
@@ -70,6 +72,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.metrics = OperationalMetrics(
         settings.diagnostics_max_samples, settings.diagnostics_sample_window_seconds,
         settings.diagnostics_enabled,
+    )
+    # Opening a connection and running the query each have their own driver limit.
+    application.state.database_readiness = DatabaseReadiness(
+        settings.database_connect_timeout_seconds + settings.database_command_timeout_seconds
     )
     application.state.auth_limiters = {
         "login": SlidingWindowRateLimiter(settings.auth_login_rate_limit, settings.auth_rate_window_seconds),

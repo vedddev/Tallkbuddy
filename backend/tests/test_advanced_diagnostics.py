@@ -17,8 +17,8 @@ from app.api.meetings import _admit
 from app.core.config import Settings
 from app.core.observability import OperationalMetrics, SafeJsonFormatter
 from app.core.rate_limit import SlidingWindowRateLimiter
-from app.db.session import get_db_session
-from app.db.session import DatabaseConfigurationError
+from app.db import session as database_session
+from app.db.session import DatabaseConfigurationError, get_db_session
 from app.main import create_app
 from app.auth.security import SESSION_COOKIE_NAME
 from sqlalchemy.exc import SQLAlchemyError
@@ -140,18 +140,21 @@ def test_production_rejects_system_diagnostics_setting() -> None:
         Settings(_env_file=None, app_env="production", diagnostics_system_enabled=True).validate_deployment()
 
 
-def test_liveness_alias_and_database_timeout_are_safe() -> None:
+def test_liveness_alias_and_database_timeout_are_safe(monkeypatch: pytest.MonkeyPatch) -> None:
     app = create_app(Settings(_env_file=None, app_env="test", health_check_timeout_seconds=0.1,
                               database_url=None))
 
     class SlowSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
         async def execute(self, _statement):
             await asyncio.sleep(1)
 
-    async def slow_session():
-        yield SlowSession()
-
-    app.dependency_overrides[get_db_session] = slow_session
+    monkeypatch.setattr(database_session, "get_sessionmaker", lambda: SlowSession)
     with TestClient(app) as client:
         assert client.get("/api/health/live").json() == {"status": "ok"}
         response = client.get("/api/health/ready")
