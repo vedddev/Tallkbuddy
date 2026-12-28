@@ -116,3 +116,25 @@ Local headless Chrome screenshots were inspected at 390, 1280, 1440, and 1920px 
 The final production build reports a lazy Three.js scene chunk of 859.71 kB minified and 232.59 kB gzip; the existing large-chunk warning remains. The scene is loaded only for the public landing route. No new dependency, migration, environment variable, credential, or backend change was introduced. `talkbuddy-intro/` remains a separate untracked project and is excluded from the reviewed commit. `render.yaml` still configures `AUTH_REGISTRATION_ENABLED=false`; the backend default keeps beta invitations disabled. Hosted environment values were not inspected or changed.
 
 The changes are prepared for a reviewed commit on `feature/phase38-staging`. Pushing is a separate approval gate because this branch has previously triggered Vercel deployment. Hosted CI and deployed visual checks for the new revision remain **NOT VERIFIED** until an approved push. The existing rollback procedure above remains valid. Landing-page development should be frozen only after hosted verification succeeds; Phase 39B/39C and real translation release gates remain open.
+
+## Phase 39D.5 — landing redesign (2026-12-28)
+
+Local change on `feature/phase38-staging`. Not committed, pushed or deployed. It replaces the layout described in the sections above; the route, sign-in links and page metadata are unchanged.
+
+- **Scene:** a 3D laptop shows a video call with the Windows caption window on it. Scrolling moves the camera from the hero to a close view while three steps explain listening, waiting for a phrase, and reading both versions.
+- **Caption window:** the `captions-*.webp` images are renders of the real `FloatingCaptions` widget with example text. Render them again if the widget's appearance changes. The call behind it is drawn in `callScreen.ts` and is fictional.
+- **Languages:** the example lists exactly the languages in `shared/languages.json`. Its sentences are fixed text, not live translations, and have not been reviewed by native speakers.
+- **Copy:** the page says that accounts are by invitation, that AI providers process speech, and that there is no public Windows installer. Update these lines in `ImmersiveLandingPage.tsx` when they change.
+- **Rendering:** frames are drawn only when something moves, and never off screen. Reduced motion holds still poses. Without WebGL, the same call is drawn flat.
+- **Dependencies:** `gsap` and `@react-three/drei` were removed. Nothing was added. The CSS scoping script is gone because `landing.css` uses its own class names.
+- **Font:** Instrument Sans (SIL Open Font License, included).
+
+| Size | 39D.4 | 39D.5 |
+| --- | --- | --- |
+| 3D scene, gzip | 232.59 kB | 225.35 kB |
+| Landing page script, gzip | about 50 kB | 7.15 kB |
+| New font and images | none | 29 kB and 158 kB |
+
+Local checks: 244 frontend tests, TypeScript and the production build passed. The browser check passed with WebGL (Intel UHD Graphics 630) and without it, at seven widths from 360 to 1920 px. Performance on a GTX 1050 Ti or a phone is **NOT VERIFIED**.
+
+`npm audit` reports a high-severity advisory for `parse5`, used only by the `jsdom` test environment. The lockfile at `3c4d657` fails the same way, so CI will fail on the next push until this is resolved.

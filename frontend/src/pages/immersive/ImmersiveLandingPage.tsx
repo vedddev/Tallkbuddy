@@ -1,99 +1,298 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { ArrowLeftRight, Captions, Menu, Volume2, X } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { BrandMark } from './BrandMark'
-import type { ScenePhases } from './Scene'
-import './intro.css'
+import compactCaptionsUrl from './assets/captions-compact.webp'
+import { drawCall, drawCaptions, loadCaptionImages, SCREEN_HEIGHT, SCREEN_WIDTH, type CaptionStep } from './callScreen'
+import { landingLanguage, landingLanguages, type LanguageCode } from './languages'
+import type { StoryPosition } from './Scene'
+import './landing.css'
 
-const Scene = lazy(() => import('./Scene').then(module => ({ default: module.Scene })))
-const HeroWaveform = lazy(() => import('./Scene').then(module => ({ default: module.HeroWaveform })))
+const LaptopCanvas = lazy(() => import('./Scene').then((module) => ({ default: module.LaptopCanvas })))
 
-gsap.registerPlugin(ScrollTrigger)
-const examples = {
-  en: { name: 'English', text: 'Different languages. One conversation.' },
-  hi: { name: 'हिन्दी', text: 'अलग-अलग भाषाएँ। एक बातचीत।' },
-  ja: { name: '日本語', text: '異なる言語。ひとつの会話。' },
-  fr: { name: 'Français', text: 'Des langues différentes. Une seule conversation.' },
-} as const
-type Language = keyof typeof examples
-const products = [
-  { id: 'browser', number: '01', name: 'Browser translator', category: 'IN YOUR BROWSER', description: 'Translate spoken audio from a shared browser tab, with original and translated captions side by side.' },
-  { id: 'desktop', number: '02', name: 'Windows companion', category: 'BEYOND THE BROWSER', description: 'Explicitly capture a selected microphone or Windows playback endpoint and keep interpretation available from the desktop.' },
-  { id: 'widget', number: '03', name: 'Floating captions', category: 'ALWAYS IN VIEW', description: 'Keep final translated captions visible in a compact floating widget while you work in other applications.' },
-  { id: 'intelligence', number: '04', name: 'Meeting intelligence', category: 'AFTER THE CONVERSATION', description: 'Generate a transcript-grounded summary or ask questions about finalized meeting phrases.' },
+const captionSteps: readonly CaptionStep[] = ['listening', 'working', 'translated']
+
+const guides = [
+  ['Getting started', '/docs/getting-started'], ['Live meetings', '/docs/live-meeting'],
+  ['Microphone', '/docs/microphone-translation'], ['Windows companion', '/docs/native-helper'],
 ] as const
-type ProductId = typeof products[number]['id']
+const reference = [
+  ['Supported languages', '/docs/supported-languages'], ['Privacy and security', '/docs/privacy-security'],
+  ['Troubleshooting', '/docs/troubleshooting'], ['Changelog', '/docs/changelog'],
+] as const
 
 function canUseWebGL() {
   try {
     if (!('WebGLRenderingContext' in window)) return false
     const canvas = document.createElement('canvas')
-    const context = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    const context = canvas.getContext('webgl2')
     if (!context) return false
     context.getExtension('WEBGL_lose_context')?.loseContext()
     return true
   } catch { return false }
 }
 
-function TranslationDemo() {
-  const [source, setSource] = useState<Language>('en')
-  const [target, setTarget] = useState<Language>('hi')
-  const [result, setResult] = useState<{ source: Language; target: Language } | null>(null)
-  return <div className="demo-card">
-    <div className="demo-topline"><span className="status-dot" /> INTERACTIVE EXAMPLE <span className="demo-simulated">SIMULATED · NO LIVE AUDIO</span></div>
-    <div className="demo-selectors">
-      <label>FROM <select aria-label="Source language" value={source} onChange={event => { setSource(event.target.value as Language); setResult(null) }}>{Object.entries(examples).map(([code, item]) => <option key={code} value={code}>{item.name}</option>)}</select></label>
-      <button className="swap-button" type="button" aria-label="Swap languages" onClick={() => { setSource(target); setTarget(source); setResult(null) }}>⇄</button>
-      <label>TO <select aria-label="Target language" value={target} onChange={event => { setTarget(event.target.value as Language); setResult(null) }}>{Object.entries(examples).map(([code, item]) => <option key={code} value={code}>{item.name}</option>)}</select></label>
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setReduced(query.matches)
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
+  return reduced
+}
+
+/** True while the element is on screen and the tab is visible, so hidden scenes cost nothing. */
+function useOnScreen<T extends Element>(initial: boolean) {
+  const element = useRef<T>(null)
+  const [onScreen, setOnScreen] = useState(initial)
+  useEffect(() => {
+    if (!element.current || !('IntersectionObserver' in window)) return
+    let intersecting = initial
+    const sync = () => setOnScreen(intersecting && document.visibilityState === 'visible')
+    const observer = new IntersectionObserver((entries) => { intersecting = entries[entries.length - 1].isIntersecting; sync() })
+    observer.observe(element.current)
+    document.addEventListener('visibilitychange', sync)
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', sync) }
+  }, [initial])
+  return [element, onScreen] as const
+}
+
+function Header({ launchPath, signedIn }: { launchPath: string; signedIn: boolean }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const close = () => setMenuOpen(false)
+  return <header className="lp-header"><nav className="lp-wrap lp-nav" aria-label="Main navigation">
+    <a className="lp-wordmark" href="#top"><span><BrandMark /></span>TalkBuddy</a>
+    <div id="lp-menu" className={`lp-links${menuOpen ? ' is-open' : ''}`}>
+      <a href="#how-it-works" onClick={close}>How it works</a>
+      <a href="#languages" onClick={close}>Languages</a>
+      <a href="#features" onClick={close}>Features</a>
+      <Link to="/docs" onClick={close}>Documentation</Link>
     </div>
-    <div className="demo-phrase"><span>ORIGINAL · {examples[source].name}</span><p lang={source}>{examples[source].text}</p></div>
-    <div className="demo-phrase translated"><span>TRANSLATION · {examples[target].name}</span><p lang={result?.target ?? target}>{result ? examples[result.target].text : 'Select Translate example to preview'}</p></div>
-    <button className="button button-primary demo-action" type="button" onClick={() => setResult({ source, target })}>Translate example <span aria-hidden="true">↗</span></button>
-    <p className="demo-note">Curated example text. Actual translation requires the TalkBuddy app and configured providers.</p>
+    <Link className="lp-button lp-button-small" to={launchPath}>{signedIn ? 'Open Workspace' : 'Sign in'}</Link>
+    <button className="lp-menu-button" type="button" aria-label="Toggle menu" aria-expanded={menuOpen} aria-controls="lp-menu" onClick={() => setMenuOpen(!menuOpen)}>
+      {menuOpen ? <X size={22} /> : <Menu size={22} />}
+    </button>
+  </nav></header>
+}
+
+/** The same call without 3D, for browsers that cannot draw it. */
+function FlatScreen({ step }: { step: CaptionStep }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    let active = true
+    void loadCaptionImages().then((images) => {
+      const context = active && canvas.current?.getContext('2d')
+      if (!context) return
+      drawCall(context)
+      drawCaptions(context, images, step)
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [step])
+  return <canvas ref={canvas} className="lp-flat-screen" width={SCREEN_WIDTH} height={SCREEN_HEIGHT} />
+}
+
+/** Follows scrolling through the hero and the three steps. */
+function useStory(story: RefObject<HTMLDivElement | null>) {
+  const position = useRef<StoryPosition>({ progress: 0, copyBottom: 0 })
+  const [active, setActive] = useState(0)
+  useEffect(() => {
+    const element = story.current
+    if (!element) return
+    const measure = () => {
+      const [stage, copy] = [element.querySelector<HTMLElement>('.lp-stage')!, element.querySelector<HTMLElement>('.lp-hero-copy')!]
+      const steps = [...element.querySelectorAll<HTMLElement>('.lp-step')]
+      const middle = stage.getBoundingClientRect().top + stage.offsetHeight / 2
+      const centers = [element.getBoundingClientRect().top + stage.offsetHeight / 2, ...steps.map((step) => { const box = step.getBoundingClientRect(); return box.top + box.height / 2 })]
+      let progress = 0
+      for (let index = 1; index < centers.length; index++) {
+        const from = centers[index - 1], to = centers[index]
+        if (to > from) progress = Math.max(progress, index - 1 + Math.min(1, Math.max(0, (middle - from) / (to - from))))
+        if (middle < to) break
+      }
+      position.current = { progress, copyBottom: copy.offsetTop + copy.offsetHeight }
+      setActive(Math.round(progress))
+    }
+    measure()
+    window.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    void document.fonts?.ready.then(measure)
+    return () => { window.removeEventListener('scroll', measure); window.removeEventListener('resize', measure) }
+  }, [story])
+  return [position, active] as const
+}
+
+function Story({ launchPath, signedIn }: { launchPath: string; signedIn: boolean }) {
+  const story = useRef<HTMLDivElement>(null)
+  const [stage, onScreen] = useOnScreen<HTMLDivElement>(true)
+  const [position, active] = useStory(story)
+  const reducedMotion = useReducedMotion()
+  const [webgl, setWebgl] = useState(canUseWebGL)
+  const [ready, setReady] = useState(false)
+  const [example, setExample] = useState<CaptionStep>('translated')
+
+  // In the hero the call carries on by itself; each step below then holds its own moment.
+  useEffect(() => {
+    if (active !== 0 || !onScreen || reducedMotion) { setExample('translated'); return }
+    const timer = window.setTimeout(() => setExample(captionSteps[(captionSteps.indexOf(example) + 1) % 3]), example === 'translated' ? 5200 : 1900)
+    return () => window.clearTimeout(timer)
+  }, [active, example, onScreen, reducedMotion])
+  const step = active === 0 ? example : captionSteps[active - 1]
+  const onReady = useCallback(() => setReady(true), [])
+  const onContextLost = useCallback(() => setWebgl(false), [])
+
+  return <div ref={story} className="lp-story" data-webgl={webgl}>
+    <div ref={stage} className="lp-stage" data-render-active={onScreen} data-step={step} data-active={active} data-ready={ready || !webgl}
+      role="img" aria-label="A laptop on a video call. The TalkBuddy caption window shows German speech and its English translation.">
+      {webgl ? <Suspense fallback={null}><LaptopCanvas step={step} story={position} reducedMotion={reducedMotion} renderActive={onScreen} onReady={onReady} onContextLost={onContextLost} /></Suspense>
+        : <FlatScreen step={step} />}
+    </div>
+    <div className="lp-story-copy">
+      <section id="top" className="lp-hero lp-wrap" aria-labelledby="lp-title"><div className="lp-hero-copy">
+        <h1 id="lp-title"><span>Different languages.</span> <span>One conversation.</span></h1>
+        <p>Live captions and translation for calls, videos and people in the room. Read along in ten languages while everyone speaks their own.</p>
+        <div className="lp-actions">
+          <Link className="lp-button" to={launchPath}>{signedIn ? 'Open Workspace' : 'Try TalkBuddy'}</Link>
+          <a className="lp-button lp-button-plain" href="#how-it-works">See how it works</a>
+        </div>
+        {!signedIn && <p className="lp-small">TalkBuddy is in private beta. New accounts are by invitation.</p>}
+      </div></section>
+      <section id="how-it-works" className="lp-wrap" aria-labelledby="lp-how">
+        <h2 id="lp-how" className="lp-hidden">How it works</h2>
+        <ol>
+          <li className="lp-step" data-current={active === 1}><div>
+            <h3>Press Start and carry on with the call</h3>
+            <p>Choose your microphone, a browser tab or the sound your PC is playing. Nothing is captured until you press Start.</p>
+          </div></li>
+          <li className="lp-step" data-current={active === 2}><div>
+            <h3>It waits for the whole phrase</h3>
+            <p>TalkBuddy listens for the pause at the end of a phrase before translating, so sentences aren’t cut in half.</p>
+          </div></li>
+          <li className="lp-step" data-current={active === 3}><div>
+            <h3>Read both versions together</h3>
+            <p>The original stays next to the translation, so you can check a name, a date or a number for yourself.</p>
+          </div></li>
+        </ol>
+      </section>
+    </div>
   </div>
 }
 
-function ProductPreview({ product, launchPath }: { product: ProductId; launchPath: string }) {
-  const selected = products.find(item => item.id === product)!
-  return <div id="product-panel" className="product-detail" role="tabpanel" aria-labelledby={`tab-${product}`}>
-    <div className={`product-visual product-visual-${product}`} aria-hidden="true">
-      {product === 'browser' && <div className="product-window"><div className="product-window-bar"><i /><i /><i /><span>talkbuddy.app / meeting</span></div><div className="product-window-content"><div className="preview-status"><b /> LIVE INTERPRETATION <span>English → Hindi</span></div><div className="preview-caption"><small>ORIGINAL</small><strong>Let's make this available to everyone.</strong></div><div className="preview-caption translated"><small>TRANSLATED</small><strong>आइए इसे सभी के लिए उपलब्ध बनाएं।</strong></div><div className="preview-wave"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div></div></div>}
-      {product === 'desktop' && <div className="product-window desktop-window"><div className="product-window-bar"><i /><i /><i /><span>TalkBuddy Desktop</span></div><div className="product-window-content"><div className="preview-status"><b /> LISTENING <span>System audio</span></div><div className="desktop-preview-wave"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div><div className="desktop-preview-controls"><span>Pause</span><span>Stop</span><span>Floating captions on</span></div></div></div>}
-      {product === 'widget' && <div className="widget-preview"><div className="widget-preview-caption"><small>ENGLISH → HINDI</small><strong>We're ready to begin.</strong><span>हम शुरू करने के लिए तैयार हैं।</span></div><div className="widget-preview-pill"><b /><i /><i /><i /><i /><i /><span>Listening</span><small>Ⅱ</small></div></div>}
-      {product === 'intelligence' && <div className="product-window intelligence-window"><div className="product-window-bar"><i /><i /><i /><span>Meeting Intelligence</span></div><div className="product-window-content"><div className="intelligence-preview-heading">Meeting summary <span>4 phrases reviewed</span></div><div className="intelligence-preview-row"><small>01</small><span>Discussion points and decisions grounded in final captions</span></div><div className="intelligence-preview-row"><small>02</small><span>Action items with source phrase references</span></div><div className="intelligence-preview-foot">Ask a question about this meeting <span>↗</span></div></div></div>}
+function Languages() {
+  const [source, setSource] = useState<LanguageCode>('en')
+  const [target, setTarget] = useState<LanguageCode>('hi')
+  const from = landingLanguage(source), to = landingLanguage(target)
+  return <section id="languages" className="lp-section lp-dark" aria-labelledby="lp-languages"><div className="lp-wrap">
+    <div className="lp-lead">
+      <h2 id="lp-languages">Ten languages, in any direction</h2>
+      <p>Pick a language to read the sentence in it. This example is simulated; no microphone, account or AI request is used.</p>
     </div>
-    <div className="product-description"><span className="product-detail-label">{selected.category}</span><h3>{selected.name}</h3><p>{selected.description}</p><Link to={launchPath} className="text-link">Open TalkBuddy <span aria-hidden="true">↗</span></Link></div>
+    <div className="lp-sentences" aria-live="polite">
+      <p lang={source}>{from.sample}</p>
+      <p lang={target} className="lp-translation">{to.sample}</p>
+    </div>
+    <div className="lp-choices">
+      <div className="lp-spoken">
+        <label>Spoken in<select aria-label="Source language" value={source} onChange={(event) => setSource(event.target.value as LanguageCode)}>
+          {landingLanguages.map((language) => <option key={language.code} value={language.code}>{language.name}</option>)}
+        </select></label>
+        <button type="button" aria-label="Swap languages" onClick={() => { setSource(target); setTarget(source) }}><ArrowLeftRight size={18} /></button>
+      </div>
+      <fieldset><legend>Read in</legend><div>{landingLanguages.map((language) => <label key={language.code}>
+        <input type="radio" name="lp-target" value={language.code} aria-label={language.name} checked={language.code === target} onChange={() => setTarget(language.code)} />
+        <span lang={language.code}>{language.nativeName}</span>
+      </label>)}</div></fieldset>
+    </div>
+  </div></section>
+}
+
+const transcript = [
+  ['10:02:14', 'Der Liefertermin ist jetzt der 14. März.', 'The delivery date is now 14 March.'],
+  ['10:02:31', 'Wer informiert das Lager?', 'Who will tell the warehouse?'],
+  ['10:02:38', 'Das übernehme ich.', 'I’ll take care of that.'],
+] as const
+
+function PhraseColumn({ title, language, code, column }: { title: string; language: string; code: string; column: 1 | 2 }) {
+  return <div className="lp-phrases">
+    <p className="lp-phrases-title">{column === 1 ? <Captions size={17} /> : <Volume2 size={17} />}{title}<span>{language}</span></p>
+    <ul>{transcript.map((row, index) => <li key={row[0]}><small>Completed phrase {index + 1}<time>Received {row[0]}</time></small><p lang={code}>{row[column]}</p></li>)}</ul>
   </div>
+}
+
+function Features() {
+  return <section id="features" className="lp-section" aria-labelledby="lp-features"><div className="lp-wrap">
+    <h2 id="lp-features">For calls, videos and the notes afterwards</h2>
+
+    <article className="lp-feature lp-feature-wide">
+      <div className="lp-feature-copy">
+        <h3>Follow a meeting in your browser</h3>
+        <p>Share the tab with its sound turned on and both sides of the transcript fill in, phrase by phrase. Only you see it; nothing is sent to the other people on the call.</p>
+        <Link to="/docs/live-meeting">Live meetings guide</Link>
+      </div>
+      <div className="lp-ui lp-ui-split" role="group" aria-label="Example transcript">
+        <PhraseColumn title="Original speech" language="German" code="de" column={1} />
+        <PhraseColumn title="Translated speech" language="English" code="en" column={2} />
+      </div>
+    </article>
+
+    <div className="lp-pair">
+      <article className="lp-feature">
+        <div className="lp-ui"><table>
+          <thead><tr><th scope="col">Source term</th><th scope="col">Preferred translation</th><th scope="col">Languages</th></tr></thead>
+          <tbody>
+            <tr><td lang="de">Lager</td><td>warehouse</td><td>German → English</td></tr>
+            <tr><td>sprint review</td><td lang="hi">स्प्रिंट रिव्यू</td><td>English → Hindi</td></tr>
+            <tr><td>Bracket L2</td><td>Bracket L2</td><td>Any</td></tr>
+          </tbody>
+        </table></div>
+        <div className="lp-feature-copy">
+          <h3>Get your own terms right</h3>
+          <p>Add product names and technical words with the translation you prefer. TalkBuddy uses them as guidance when it translates.</p>
+          <Link to="/docs/personal-glossary">Glossary guide</Link>
+        </div>
+      </article>
+      <article className="lp-feature">
+        <div className="lp-ui lp-ask">
+          <p className="lp-question">What is the new delivery date?</p>
+          <div className="lp-answer"><p>The delivery date is now 14 March.</p><small>Supporting phrases: 1</small></div>
+        </div>
+        <div className="lp-feature-copy">
+          <h3>Ask about what was said</h3>
+          <p>Get a summary, or ask a question about the transcript. Answers point to the phrases they came from where possible, so you can check them.</p>
+          <Link to="/docs/meeting-intelligence">Meeting intelligence guide</Link>
+        </div>
+      </article>
+    </div>
+
+    <article className="lp-feature lp-companion">
+      <div className="lp-feature-copy">
+        <h3>Keep captions over any window</h3>
+        <p>The Windows companion floats above your other apps, and folds down to a small bar when you only need the controls. It’s optional, and there is no public installer yet.</p>
+        <Link to="/docs/floating-widget">Floating captions guide</Link>
+      </div>
+      <img src={compactCaptionsUrl} width={420} height={84} loading="lazy" alt="The companion as a small bar with a timer, pause and stop buttons" />
+    </article>
+  </div></section>
+}
+
+function Privacy() {
+  return <section className="lp-section lp-privacy" aria-labelledby="lp-privacy"><div className="lp-wrap">
+    <div className="lp-lead"><h2 id="lp-privacy">Where your audio goes</h2><Link to="/docs/privacy-security">Privacy and security</Link></div>
+    <dl>
+      <div><dt>Before you press Start</dt><dd>Nothing is captured. Your browser asks for permission too, and Stop releases the microphone or tab.</dd></div>
+      <div><dt>While you’re listening</dt><dd>Each finished phrase goes to AI providers to be transcribed and translated. Don’t use TalkBuddy for conversations that can’t leave your organisation.</dd></div>
+      <div><dt>After you stop</dt><dd>History is off by default. If you turn it on, transcripts are saved to your account and you can delete them.</dd></div>
+    </dl>
+  </div></section>
 }
 
 export function ImmersiveLandingPage() {
   const { user } = useAuth()
   const { hash } = useLocation()
-  const launchPath = user ? '/dashboard' : '/login'
-  const root = useRef<HTMLDivElement>(null)
-  const processVisual = useRef<HTMLDivElement>(null)
-  const globeVisual = useRef<HTMLDivElement>(null)
-  const pointer = useRef({ x: 0, y: 0 })
-  const globeRotation = useRef(0)
-  const stages = useRef<ScenePhases>({ hero: 1, process: 0, globe: 0, demo: 0, product: 0, final: 0, processProgress: 0 })
-  const [activeProduct, setActiveProduct] = useState<ProductId>('browser')
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [reducedMotion, setReducedMotion] = useState(false)
-  const [webglAvailable, setWebglAvailable] = useState(canUseWebGL)
-  const [sceneVisible, setSceneVisible] = useState(() => document.visibilityState === 'visible')
-  const [heroVisible, setHeroVisible] = useState(() => document.visibilityState === 'visible')
-  const [activeScene, setActiveScene] = useState('hero')
-
-  useEffect(() => {
-    const sync = () => {
-      setSceneVisible(document.visibilityState === 'visible' && (stages.current.process > 0.02 || stages.current.globe > 0.02))
-      setHeroVisible(document.visibilityState === 'visible' && stages.current.hero > 0.02)
-    }
-    document.addEventListener('visibilitychange', sync)
-    return () => document.removeEventListener('visibilitychange', sync)
-  }, [])
+  const signedIn = Boolean(user)
+  const launchPath = signedIn ? '/dashboard' : '/login'
 
   useEffect(() => {
     if (!hash) return
@@ -101,92 +300,25 @@ export function ImmersiveLandingPage() {
     return () => window.cancelAnimationFrame(frame)
   }, [hash])
 
-  useEffect(() => {
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => setReducedMotion(query.matches)
-    sync(); query.addEventListener('change', sync)
-    const onPointer = (event: PointerEvent) => { pointer.current = { x: event.clientX / window.innerWidth * 2 - 1, y: 1 - event.clientY / window.innerHeight * 2 } }
-    window.addEventListener('pointermove', onPointer, { passive: true })
-    return () => { query.removeEventListener('change', sync); window.removeEventListener('pointermove', onPointer) }
-  }, [])
-
-  useLayoutEffect(() => {
-    if (!root.current) return
-    const sectionNodes = {
-      hero: root.current.querySelector('#top'),
-      process: root.current.querySelector('#how-it-works'),
-      globe: root.current.querySelector('#features'),
-      demo: root.current.querySelector('#demo'),
-      product: root.current.querySelector('#showcase'),
-      final: root.current.querySelector('.final-section'),
-    }
-    const updateStages = () => {
-      const center = window.innerHeight * 0.52
-      const fade = Math.max(105, window.innerHeight * 0.16)
-      const smooth = (value: number) => {
-        const t = Math.max(0, Math.min(1, (value + fade) / (2 * fade)))
-        return t * t * (3 - 2 * t)
-      }
-      const weight = (element: Element | null) => {
-        const rect = element?.getBoundingClientRect()
-        return rect ? smooth(center - rect.top) * (1 - smooth(center - rect.bottom)) : 0
-      }
-      const weights = {
-        hero: weight(sectionNodes.hero), process: weight(sectionNodes.process), globe: weight(sectionNodes.globe),
-        demo: weight(sectionNodes.demo), product: weight(sectionNodes.product), final: weight(sectionNodes.final),
-      }
-      const processRect = sectionNodes.process?.getBoundingClientRect()
-      stages.current = { ...weights, processProgress: processRect
-        ? Math.max(0, Math.min(1, (center - processRect.top) / processRect.height)) : 0 }
-      const dominant = Object.entries(weights).reduce((best, [name, value]) => value > best.value ? { name, value } : best, { name: 'none', value: 0 })
-      setActiveScene(dominant.name)
-      setSceneVisible(document.visibilityState === 'visible' && (weights.process > 0.02 || weights.globe > 0.02))
-      setHeroVisible(document.visibilityState === 'visible' && weights.hero > 0.02)
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) window.dispatchEvent(new Event('talkbuddy:scene-update'))
-    }
-    const context = gsap.context(() => {
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        gsap.utils.toArray<HTMLElement>('[data-reveal]').forEach(element => {
-          gsap.fromTo(element, { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out', scrollTrigger: { trigger: element, start: 'top 88%', once: true } })
-        })
-      }
-    }, root)
-    updateStages()
-    window.addEventListener('scroll', updateStages, { passive: true })
-    window.addEventListener('resize', updateStages)
-    return () => { window.removeEventListener('scroll', updateStages); window.removeEventListener('resize', updateStages); context.revert() }
-  }, [])
-
-  return <div ref={root} className="site intro-site" data-active-scene={activeScene}>
-    <a className="skip-link" href="#main-content">Skip to content</a>
-    <div className="scene-layer" data-render-active={sceneVisible} data-active-scene={activeScene} aria-hidden="true">{webglAvailable ? <Suspense fallback={<div className="static-scene" />}><Scene stages={stages} pointer={pointer} globeRotation={globeRotation} reducedMotion={reducedMotion} renderActive={sceneVisible} processVisual={processVisual} globeVisual={globeVisual} onContextLost={() => setWebglAvailable(false)} /></Suspense> : <div className="static-scene" />}</div>
-    <header className="site-header"><nav className="nav-container" aria-label="Main navigation">
-      <a className="wordmark" href="#top" aria-label="TalkBuddy home"><BrandMark /><span>TalkBuddy</span></a>
-      <button className="mobile-menu-button" type="button" aria-label="Toggle menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? 'Close' : 'Menu'} <span aria-hidden="true">{menuOpen ? '×' : '☰'}</span></button>
-      <div className={`nav-links${menuOpen ? ' is-open' : ''}`}>
-        <a href="#features" onClick={() => setMenuOpen(false)}>Features</a><a href="#how-it-works" onClick={() => setMenuOpen(false)}>How It Works</a><Link to="/docs" onClick={() => setMenuOpen(false)}>Documentation</Link>
-      </div>
-      <Link className="nav-launch" to={launchPath}>{user ? 'Open Workspace' : 'Launch App'} <span aria-hidden="true">↗</span></Link>
-    </nav></header>
+  return <div className="landing">
+    <a className="lp-skip" href="#main-content">Skip to content</a>
+    <Header launchPath={launchPath} signedIn={signedIn} />
     <main id="main-content">
-      <section id="top" className="page-section hero-section" aria-labelledby="hero-title"><div className="section-inner hero-inner"><div className="hero-content" data-reveal>
-        <p className="eyebrow">THE WORLD, IN CONVERSATION</p>
-        <h1 id="hero-title">Different languages.<br /><em>One conversation.</em></h1>
-        <p className="hero-lead">Translation that moves with you. Understand meetings, media and conversations across languages, wherever they happen.</p>
-        <div className="button-row"><Link className="button button-primary" to={launchPath}>{user ? 'Open Workspace' : 'Try TalkBuddy'} <span aria-hidden="true">↗</span></Link><a className="button button-ghost" href="#features">Explore the experience <span aria-hidden="true">↓</span></a></div>
-        <p className="hero-footnote">Microphone · Browser tab · Windows desktop</p>
-      </div><div className="hero-visual" data-render-active={heroVisible} aria-hidden="true">{webglAvailable ? <Suspense fallback={<BrandMark className="hero-static-mark" />}><HeroWaveform pointer={pointer} reducedMotion={reducedMotion} renderActive={heroVisible} onContextLost={() => setWebglAvailable(false)} /></Suspense> : <BrandMark className="hero-static-mark" />}</div></div><a className="scroll-cue" href="#how-it-works">SCROLL TO EXPLORE <span aria-hidden="true">↓</span></a></section>
-      <section id="how-it-works" className="page-section process-section" aria-labelledby="process-title"><div className="section-inner"><div className="process-intro"><div className="section-heading" data-reveal><p className="eyebrow">01 / THE EXPERIENCE</p><h2 id="process-title">From sound to <em>understanding.</em></h2><p>Follow a phrase through TalkBuddy’s interpretation flow. Scroll forward or backward to explore each stage.</p></div><div className="process-visual" ref={processVisual} aria-hidden="true">{!webglAvailable && <div className="pipeline-fallback"><i /><i /><i /></div>}<div className="process-flow"><span>Capture</span><span>Translate</span><span>Express</span></div></div></div>
-        <div className="process-grid">
-          <article className="process-card" data-reveal><span className="card-index">01 — CAPTURE</span><div className="process-icon" aria-hidden="true">◉</div><h3>Speech recognition</h3><p>TalkBuddy captures speech with explicit permission, finds phrase boundaries and transcribes finalized audio.</p></article>
-          <article className="process-card" data-reveal><span className="card-index">02 — UNDERSTAND</span><div className="process-icon" aria-hidden="true">⌁</div><h3>Translation</h3><p>Recognized words become translated captions while the original phrase remains visible for context.</p></article>
-          <article className="process-card" data-reveal><span className="card-index">03 — EXPRESS</span><div className="process-icon" aria-hidden="true">◌</div><h3>Voice & captions</h3><p>Hear translated speech when a compatible voice is available, or stay in captions-only mode.</p></article>
-        </div></div></section>
-      <section id="features" className="page-section global-section" aria-labelledby="global-title"><div className="section-inner global-inner"><div className="global-copy" data-reveal><p className="eyebrow">02 / GLOBAL COMMUNICATION</p><h2 id="global-title">One world.<br /><em>More voices.</em></h2><p>English, हिन्दी, 日本語, Français and more. Follow ideas across borders without losing the original conversation.</p><div className="globe-controls" aria-label="Rotate globe"><button type="button" onClick={() => { globeRotation.current -= 0.55; window.dispatchEvent(new Event('talkbuddy:scene-update')) }} aria-label="Rotate globe left">←</button><button type="button" onClick={() => { globeRotation.current += 0.55; window.dispatchEvent(new Event('talkbuddy:scene-update')) }} aria-label="Rotate globe right">→</button></div></div><div className="globe-visual" ref={globeVisual} aria-hidden="true">{!webglAvailable && <div className="globe-fallback" />}</div></div></section>
-      <section id="demo" className="page-section demo-section" aria-labelledby="demo-title"><div className="section-inner demo-layout"><div className="demo-copy" data-reveal><p className="eyebrow">03 / SEE THE POSSIBILITIES</p><h2 id="demo-title">Meaning, made <em>visible.</em></h2><p>Explore a curated phrase in four languages. This demonstration is local and simulated; no microphone, account or AI request is used.</p></div><TranslationDemo /></div></section>
-      <section id="showcase" className="page-section showcase-section" aria-labelledby="showcase-title"><div className="section-inner"><div className="section-heading" data-reveal><p className="eyebrow">04 / YOUR WORKSPACE</p><h2 id="showcase-title">Made for every <em>moment.</em></h2><p>Move from a browser tab to the Windows companion, then bring the useful parts of the conversation forward.</p></div><div className="showcase-layout"><div className="product-list" role="tablist" aria-label="Explore TalkBuddy products">{products.map(product => <button key={product.id} id={`tab-${product.id}`} role="tab" aria-selected={activeProduct === product.id} aria-controls="product-panel" className={`product-tab${activeProduct === product.id ? ' active' : ''}`} onClick={() => setActiveProduct(product.id)} type="button"><span>{product.number} / {product.category}</span><strong>{product.name}</strong><span className="product-arrow" aria-hidden="true">↗</span></button>)}</div><ProductPreview product={activeProduct} launchPath={launchPath} /></div></div></section>
-      <section className="page-section final-section" aria-labelledby="final-title"><div className="section-inner final-content" data-reveal><p className="eyebrow">A BETTER WAY TO CONNECT</p><h2 id="final-title">Every voice deserves<br /><em>to be understood.</em></h2><p>Bring your next conversation a little closer.</p><Link className="button button-primary" to={launchPath}>Launch TalkBuddy <span aria-hidden="true">↗</span></Link></div></section>
+      <Story launchPath={launchPath} signedIn={signedIn} />
+      <Languages />
+      <Features />
+      <Privacy />
     </main>
-    <footer className="site-footer"><a className="wordmark" href="#top"><BrandMark /><span>TalkBuddy</span></a><span>Different languages. One conversation.</span><div><Link to="/docs">Documentation</Link><Link to={launchPath}>{user ? "Open Workspace" : "Launch App"}</Link></div></footer>
+    <footer className="lp-footer"><div className="lp-wrap">
+      <div className="lp-footer-lead">
+        <h2>{signedIn ? 'Your workspace is ready' : 'Have an account or an invitation?'}</h2>
+        <Link className="lp-button" to={launchPath}>{signedIn ? 'Go to your dashboard' : 'Sign in to TalkBuddy'}</Link>
+      </div>
+      <div className="lp-footer-links">
+        <a className="lp-wordmark" href="#top"><span><BrandMark /></span>TalkBuddy</a>
+        <nav aria-label="Guides"><h3>Guides</h3>{guides.map(([label, to]) => <Link key={to} to={to}>{label}</Link>)}</nav>
+        <nav aria-label="Reference"><h3>Reference</h3>{reference.map(([label, to]) => <Link key={to} to={to}>{label}</Link>)}</nav>
+      </div>
+    </div></footer>
   </div>
 }
