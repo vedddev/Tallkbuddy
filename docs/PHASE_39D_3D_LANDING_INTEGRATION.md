@@ -73,3 +73,112 @@ For an approved staging rollout: set the Vercel project root to `frontend/`, ins
 - The local browser test used a mocked signed-out auth response. Authenticated landing CTA behavior has automated component coverage, but no real-account browser verification in this phase.
 - Local Vite direct-route behavior passed; hosted Vercel behavior was not tested or deployed.
 - Phase 39B and 39C release gates remain pending. This integration does not make TalkBuddy production-ready.
+
+## Phase 39D.2 — hosted verification (2026-12-17)
+
+The approved commits `55798c2a0f690e916331fcb28958e437d5a44762` and `557306b5bf5c5558d7c7b75ebba9c8322f4cf687` were pushed to `feature/phase38-staging`. Both [push CI run 50053399956](https://github.com/vedddev/Tallkbuddy/actions/runs/50053399956) and [pull request CI run 50053413444](https://github.com/vedddev/Tallkbuddy/actions/runs/50053413444) completed successfully. Each reports passing backend, frontend, desktop-regression, and docker-build jobs. The GitHub Vercel status attached to `557306b` is successful and links to [deployment Co6EtPskd2HRmNufJtHpvTnzrF3a](https://vercel.com/vedantshelake28-6045s-projects/tallkbuddy/Co6EtPskd2HRmNufJtHpvTnzrF3a). The public `tallkbuddy.vercel.app` alias serves the new bundle (`index-DRFwbOsp.js`), which references the lazy `ImmersiveLandingPage-NpaRyShy.js` chunk and contains the new landing route. This confirms the new frontend is live at the requested alias; the deployment status is tied to the pushed commit SHA. No merge or release publication occurred.
+
+| Hosted check | Result | Evidence and limit |
+| --- | --- | --- |
+| `/`, `/docs`, `/login`, `/register`, and direct `/dashboard` HTTP routes | PASS | Vercel returned HTTP 200 SPA responses; browser checks verified rendered landing, docs, login, and signed-out dashboard redirect. `/register` was not used to create an account. |
+| Navigation and simulated example | PASS | Headless Chrome followed in-page anchors, opened and closed the mobile menu, changed example languages, swapped them, and changed product tabs. No provider call was made. |
+| Responsive layouts | PASS | Hosted browser checks at 390, 768, 1280, 1440, and 1920px found no horizontal overflow or overlapping hero columns. Hosted screenshots remain in ignored `frontend/previews/`; the 1440px hero, 390px hero, and globe images were visually inspected. |
+| WebGL and fallback | PASS | The hosted canvas rendered on Intel UHD Graphics 630 through ANGLE/Direct3D11; disabled WebGL rendered the static fallback. Context loss switched to fallback. Reduced motion retained content and the off-screen scene paused and resumed. The 60.5 callback/s `requestAnimationFrame` sample is not a GPU performance benchmark. |
+| 3D load isolation | PASS | Direct `/login` and a **mocked authenticated** `/dashboard` loaded no immersive page or Three.js resources. A real signed-in browser session was not used. |
+| API proxy and backend liveness | PASS | `/api/health/live` returned 200 through Vercel and directly from Render. Unauthenticated `/api/auth/me`, history, glossary, preferences, and session diagnostics returned 401. |
+| Database readiness | PASS on final repeat; transient failure observed | Both proxy and direct `/api/health/ready` initially returned sanitized 503 `Database unavailable`, then returned 200 after the deployment settled. Without Render or Neon logs the exact transient cause is unknown. A sustained readiness check and real authenticated API workflow remain necessary. |
+| Hosted login, registration policy, and beta invitations | NOT VERIFIED | No account credentials were used and no new account was created. The checked-in Render blueprint keeps public registration off and the application default keeps invitations off; actual hosted environment values were not changed or inspected. An empty registration request returned body-validation 422 and does not establish whether registration is enabled. |
+| Render redeployment | NOT VERIFIED | The checked-in Render blueprint has `autoDeployTrigger: off` and no Render status appeared among the commit's GitHub statuses. Direct Render liveness and readiness recovered, but Render dashboard deployment history was not available, so an unexpected redeploy cannot be conclusively ruled out. |
+
+The first hosted browser attempt failed one simulated Japanese-text assertion because copying the test script through PowerShell changed its UTF-8 text. A UTF-8-preserving temporary copy passed all checks in WebGL-disabled and WebGL-enabled modes. The deployed application and committed test script were not changed. The static `index.html` still contains the previous pre-hydration title; React updates the title after loading. This is a metadata follow-up, not a route failure, and the site remains private-stage noindex.
+
+This hosted verification update is local and has **not** been pushed. Pushing a documentation-only follow-up would trigger another automatic Vercel deployment, so it requires a separate review and approval. Phase 39B/39C gates and real-account, audio, and sustained performance checks remain open.
+
+## Phase 39D.4 — final landing release preparation (2026-12-18)
+
+The hero now renders the existing violet waveform in a dedicated Three.js canvas inside its right column. Its camera frames the actual particle target bounds with allowances for shader motion and pointer rotation. This removes the prior viewport-coordinate projection and shared camera offsets that could displace the waveform. The waveform geometry, language globe, navigation, authentication, backend, and private beta controls were not changed for this positioning fix. The hero particle opacity increased from 0.92 to 1 for a modest brightness lift; no color or geometry values changed in this final adjustment.
+
+Local headless Chrome screenshots were inspected at 390, 1280, 1440, and 1920px at initial load and after approximately 2, 5, and 10 seconds. The waveform stayed within the hero visual, clear of the navigation and headline; pointer movement, resizing, and scrolling away and back did not displace it. WebGL-disabled fallback, reduced motion, scene suspension, section navigation, globe labels and controls, documentation routing, and protected-route 3D load isolation passed the browser script. These are local browser checks with mocked authentication, not hosted or physical-device verification. Screenshots remain in the ignored `frontend/previews/redesign-after/` directory for local review and are not included in the commit.
+
+| Final local check | Result |
+| --- | --- |
+| Backend pytest | 335 passed, 2 skipped |
+| Desktop and bridge pytest | 146 passed |
+| Frontend Vitest, two workers | 241 passed |
+| TypeScript and production build | PASS |
+| npm audit | 0 vulnerabilities |
+| Installed backend pip-audit | No known vulnerabilities |
+| Pinned desktop package pip-audit | No known vulnerabilities |
+| pip check, backend and desktop environments | No broken requirements |
+| Local WebGL and fallback browser checks | PASS |
+| Git whitespace check | PASS |
+
+The final production build reports a lazy Three.js scene chunk of 859.71 kB minified and 232.59 kB gzip; the existing large-chunk warning remains. The scene is loaded only for the public landing route. No new dependency, migration, environment variable, credential, or backend change was introduced. `talkbuddy-intro/` remains a separate untracked project and is excluded from the reviewed commit. `render.yaml` still configures `AUTH_REGISTRATION_ENABLED=false`; the backend default keeps beta invitations disabled. Hosted environment values were not inspected or changed.
+
+The changes are prepared for a reviewed commit on `feature/phase38-staging`. Pushing is a separate approval gate because this branch has previously triggered Vercel deployment. Hosted CI and deployed visual checks for the new revision remain **NOT VERIFIED** until an approved push. The existing rollback procedure above remains valid. Landing-page development should be frozen only after hosted verification succeeds; Phase 39B/39C and real translation release gates remain open.
+
+## Phase 39D.5 — landing redesign (2026-12-28)
+
+Committed as `29d365b` and deployed to staging. It replaces the layout described in the sections above; the route, sign-in links and page metadata are unchanged.
+
+- **Scene:** a 3D laptop shows a video call with the Windows caption window on it. Scrolling moves the camera from the hero to a close view while three steps explain listening, waiting for a phrase, and reading both versions.
+- **Caption window:** the `captions-*.webp` images are renders of the real `FloatingCaptions` widget with example text. Render them again if the widget's appearance changes. The call behind it is drawn in `callScreen.ts` and is fictional.
+- **Languages:** the example lists exactly the languages in `shared/languages.json`. Its sentences are fixed text, not live translations, and have not been reviewed by native speakers.
+- **Copy:** the page says that accounts are by invitation, that AI providers process speech, and that there is no public Windows installer. Update these lines in `ImmersiveLandingPage.tsx` when they change.
+- **Rendering:** frames are drawn only when something moves, and never off screen. Reduced motion holds still poses. Without WebGL, the same call is drawn flat.
+- **Dependencies:** `gsap` and `@react-three/drei` were removed. Nothing was added. The CSS scoping script is gone because `landing.css` uses its own class names.
+- **Font:** Instrument Sans (SIL Open Font License, included).
+
+| Size | 39D.4 | 39D.5 |
+| --- | --- | --- |
+| 3D scene, gzip | 232.59 kB | 225.35 kB |
+| Landing page script, gzip | about 50 kB | 7.15 kB |
+| New font and images | none | 29 kB and 158 kB |
+
+Local checks: 244 frontend tests, TypeScript and the production build passed. The browser check passed with WebGL (Intel UHD Graphics 630) and without it, at seven widths from 360 to 1920 px. Performance on a GTX 1050 Ti or a phone is **NOT VERIFIED**.
+
+The `parse5` advisory that failed CI on this commit was fixed by updating `jsdom` in `4809ef6`.
+
+## Phase 39D.6 — landing visual redesign (2026-12-30)
+
+Released to staging from `feature/phase38-staging`. The wording, links, sign-in behavior and dependencies are unchanged, apart from a "Read in <language>" label on the translator. The Figma Community galleries suggested as a reference refuse automated access, so no template was viewed or copied.
+
+- **Hero:** centered headline over a soft blue, lilac and peach gradient, with the laptop rising from the bottom of the screen.
+- **Scene:** the caption window is its own layer that lifts off the laptop screen, then settles back as the steps scroll.
+- **Languages:** a two-pane translator with a swap button and language choices.
+- **Features:** tiles of different sizes around examples of the product.
+- **Privacy:** a waveform marks the only stage at which audio is sent. On phones, a highlighted rule does this instead.
+- **Navigation:** section links align the section with the top of the screen; its heading clears the floating bar.
+
+Local checks: 244 frontend tests, TypeScript and the production build passed. The browser check passed with WebGL (Intel UHD Graphics 630) and without it, from 360 to 1920 px. Real phones and a GTX 1050 Ti are **NOT VERIFIED**.
+
+## Phase 39D.7 — documentation in the landing design (2026-12-30)
+
+`/docs` and every guide now use the landing page's type, colours, gradient and tiles. The guide text in `documentation.ts` is unchanged.
+
+- **Shared parts:** `immersive/SiteChrome.tsx` holds the header and footer for both pages. Page styles are in `documentation.css`; the old docs rules were removed from `styles.css`.
+- **Home:** search and common tasks in the hero, then the twelve guides in four tiles, grouped by category.
+- **Guides:** guide list, article and contents side by side on wide screens. Below 961 px the guide list is hidden and the contents fold into "On this page".
+- **Light only:** like the landing page, the documentation no longer has a theme switch. The workspace keeps its themes.
+- **Menu:** Escape closes the mobile menu on both pages. Troubleshooting and Changelog moved from the docs menu to the footer.
+
+`npm run test:docs-browser` checks the pages in a real browser and needs the dev server on port 5173.
+## Phase 39D.8 — sign in and register in the landing design (2026-12-30)
+
+`/login` and `/register` now use the landing page's header, type, gradient and buttons. Form fields, validation, safe return paths, invitation codes and API calls are unchanged.
+
+- **Themes:** a Light/Dark switch in the header. It sets the existing `talkbuddy-theme` preference, so the workspace opens in the same theme. New visitors still start in dark.
+- **Beside the form:** a greeting shown as captions, in German on sign in and Spanish on register. It is fixed example text, and is hidden below 961 px.
+- **Error message:** a failed sign-in no longer stays on screen when switching to register.
+- **Loading:** the page is now loaded on demand, like the other public pages.
+- **Reference:** the Dribbble search suggested for the dark theme returned an empty page to automated access, so no design from it was viewed or copied.
+
+`npm run test:auth-browser` checks both pages in both themes with made-up API answers. It needs the dev server on port 5173.
+
+## 39D.9 Signed-in pages
+
+The workspace now shares the public pages' font, colours, rounded shapes and light/dark tokens (`src/styles.css`). The menu and header float over the sign-in gradient, and small all-caps labels are gone. No API or behaviour changed.
+
+- `node scripts/workspace-preview.mjs` serves the app with made-up data on port 5174.
+- `node scripts/workspace-browser-check.mjs light` (or `dark`) checks 13 pages at five widths. Set `BROWSER_SITE` to check another local server.
+- Buttons are glass pills: white glass in light mode, black glass in dark mode. Only the main action has the blue, coral and amber glow.

@@ -15,11 +15,11 @@ it('opens public documentation with twelve working topic cards and no provider r
   const translate = vi.spyOn(api, 'translateText')
   window.history.pushState({}, '', '/docs')
   render(<App />)
-  expect(await screen.findByRole('heading', { name: 'Everything You Need to Get Started' })).toBeInTheDocument()
-  expect(screen.getByRole('navigation', { name: 'Documentation navigation' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Explore All Topics' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Everything you need to get started' })).toBeInTheDocument()
+  expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Explore all topics' })).toBeInTheDocument()
   expect(document.title).toBe('Documentation | TalkBuddy')
-  const topicSection = screen.getByRole('heading', { name: 'Explore All Topics' }).closest('section')!
+  const topicSection = screen.getByRole('heading', { name: 'Explore all topics' }).closest('section')!
   for (const topic of documentationTopics) {
     expect(findDocumentationTopic(topic.slug)).toBe(topic)
     expect(within(topicSection).getByRole('link', { name: new RegExp(topic.title, 'i') })).toHaveAttribute('href', `/docs/${topic.slug}`)
@@ -54,30 +54,47 @@ it('opens direct article URLs, popular anchors, code copy, and previous/next gui
   expect(screen.getByText('Copied')).toBeInTheDocument()
 })
 
-it('switches theme, exposes mobile navigation, and keeps unavailable guides honest', async () => {
+it('keeps the shared menu keyboard friendly and unavailable guides honest', async () => {
   window.history.pushState({}, '', '/docs')
   render(<App />)
-  await screen.findByRole('heading', { name: 'Everything You Need to Get Started' })
-  fireEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }))
-  expect(localStorage.getItem('talkbuddy-theme')).toBe('light')
-  fireEvent.click(screen.getByRole('button', { name: 'Open documentation menu' }))
-  expect(screen.getByRole('navigation', { name: 'Mobile documentation navigation' })).toBeInTheDocument()
+  await screen.findByRole('heading', { name: 'Everything you need to get started' })
+  const menu = screen.getByRole('button', { name: 'Toggle menu' })
+  fireEvent.click(menu)
+  expect(menu).toHaveAttribute('aria-expanded', 'true')
   fireEvent.keyDown(document, { key: 'Escape' })
-  expect(screen.queryByRole('navigation', { name: 'Mobile documentation navigation' })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Open documentation menu' })).toHaveFocus()
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Documentation navigation' })).getByRole('link', { name: 'Changelog' }))
+  expect(menu).toHaveAttribute('aria-expanded', 'false')
+  expect(menu).toHaveFocus()
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Reference' })).getByRole('link', { name: 'Changelog' }))
   expect(await screen.findByRole('heading', { name: 'Changelog', level: 1 })).toBeInTheDocument()
   expect(screen.getByText(/development milestones, not a claim/i)).toBeInTheDocument()
+})
+
+it('offers a way back from an unknown guide', async () => {
+  window.history.pushState({}, '', '/docs/no-such-guide')
+  render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Guide not found' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('link', { name: 'Explore all topics' }))
+  expect(await screen.findByRole('heading', { name: 'Everything you need to get started' })).toBeInTheDocument()
+})
+
+it('starts each guide at the top', async () => {
+  window.history.pushState({}, '', '/docs/getting-started')
+  render(<App />)
+  const pager = await screen.findByRole('navigation', { name: 'Article pagination' })
+  vi.mocked(window.scrollTo).mockClear()
+  fireEvent.click(within(pager).getByRole('link', { name: /Native Helper/ }))
+  expect(await screen.findByRole('heading', { name: 'Native Helper', level: 1 })).toBeInTheDocument()
+  expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
 })
 
 it('navigates from public docs to the landing page sections', async () => {
   window.history.pushState({}, '', '/docs')
   render(<App />)
-  const nav = await screen.findByRole('navigation', { name: 'Documentation navigation' })
+  const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
   fireEvent.click(within(nav).getByRole('link', { name: 'Features' }))
   await waitFor(() => expect(window.location.pathname).toBe('/'))
   expect(window.location.hash).toBe('#features')
-  expect(await screen.findByRole('heading', { name: 'One world. More voices.' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'For calls, videos and the notes afterwards' })).toBeInTheDocument()
 })
 
 it('lists language options from the shared registry rather than a second hardcoded list', async () => {

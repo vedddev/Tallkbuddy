@@ -66,13 +66,13 @@ export function CustomSelect({ id, label, value, options, onChange, disabled = f
   }
   const helpId = `${id}-help`
   return <div ref={root} className={`relative min-w-0 ${className}`} onKeyDown={keyDown}>
-    <span className="mb-1.5 block text-xs font-semibold text-muted" id={`${id}-visible-label`}>{label}</span>
+    <span className="mb-1.5 block text-sm font-medium" id={`${id}-visible-label`}>{label}</span>
     {/* The visually hidden native control preserves form and existing change contracts. */}
     <label htmlFor={id} className="sr-only">{label}</label>
     <select id={id} value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} tabIndex={-1} aria-hidden="true" className="sr-only">
       {options.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
     </select>
-    <button ref={trigger} type="button" disabled={disabled} aria-label={`Choose ${label}: ${selected?.label ?? 'No selection'}`} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-invalid={Boolean(error)} aria-describedby={hint || error ? helpId : undefined} onClick={() => open ? close() : show()} className="field flex h-10 w-full min-w-0 items-center justify-between gap-2 text-left font-medium hover:border-muted disabled:opacity-60">
+    <button ref={trigger} type="button" disabled={disabled} aria-label={`Choose ${label}: ${selected?.label ?? 'No selection'}`} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-invalid={Boolean(error)} aria-describedby={hint || error ? helpId : undefined} onClick={() => open ? close() : show()} className="field flex h-11 w-full min-w-0 items-center justify-between gap-2 text-left font-medium hover:border-muted disabled:opacity-60">
       <span className="flex min-w-0 items-center gap-2 truncate">{selected?.icon}<span className="truncate">{selected?.label ?? 'Select an option'}</span></span><ChevronDown size={16} className={`shrink-0 text-muted transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
     </button>
     {(open || closing) && <div aria-hidden={!open} className={`absolute left-0 top-full z-[60] mt-1.5 w-full overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-popover)] ${open ? 'motion-safe:animate-[dialog-enter_.18s_ease-out]' : 'pointer-events-none motion-safe:animate-[dropdown-out_.15s_ease-in_forwards]'}`}>

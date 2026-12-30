@@ -15,7 +15,7 @@ export function Textarea({ label, hint, error, id, className = '', ...props }: T
 }
 
 export function SearchInput({ label = 'Search', ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label?: string }) {
-  return <label className="relative block"><span className="sr-only">{label}</span><Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input type="search" {...props} aria-label={label} className={`field w-full pl-9 ${props.className ?? ''}`} /></label>
+  return <label className="relative block"><span className="sr-only">{label}</span><Search size={16} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" /><input type="search" {...props} aria-label={label} className={`field w-full pl-10 ${props.className ?? ''}`} /></label>
 }
 
 export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'success' | 'warning' | 'danger' }) {
@@ -24,16 +24,16 @@ export function Badge({ children, tone = 'neutral' }: { children: ReactNode; ton
 }
 
 export function Toggle({ label, checked, onChange, disabled = false }: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
-  return <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className={`inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors duration-150 ${checked ? 'bg-accent' : 'bg-raised'}`}><span className={`h-5 w-5 rounded-full bg-white transition-transform duration-150 ${checked ? 'translate-x-5' : ''}`} /></button>
+  return <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className={`inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors duration-150 ${checked ? 'bg-accent' : 'bg-[var(--color-field-border)]'}`}><span className={`h-5 w-5 rounded-full bg-surface transition-transform duration-150 ${checked ? 'translate-x-5' : ''}`} /></button>
 }
 
 export function SwitchField({ label, description, checked, onChange, disabled = false, className = '' }: {
   label: string; description?: ReactNode; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; className?: string
 }) {
   const helpId = useId()
-  return <div className={`min-w-0 rounded-lg bg-raised/40 p-3 ${className}`}>
+  return <div className={`min-w-0 rounded-lg bg-raised p-3 ${className}`}>
     <button type="button" role="switch" aria-label={label} aria-checked={checked} aria-describedby={description ? helpId : undefined} disabled={disabled} onClick={() => onChange(!checked)} className="flex w-full min-w-0 items-center justify-between gap-3 text-left disabled:opacity-60">
-      <span className="min-w-0 text-sm font-medium">{label}</span><span aria-hidden="true" className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors duration-150 ${checked ? 'border-accent bg-accent' : 'border-line bg-surface'}`}><span className={`absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform duration-150 ${checked ? 'translate-x-5' : ''}`} /></span>
+      <span className="min-w-0 text-sm font-medium">{label}</span><span aria-hidden="true" className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors duration-150 ${checked ? 'border-accent bg-accent' : 'border-[var(--color-field-border)] bg-[var(--color-field-border)]'}`}><span className={`absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-surface transition-transform duration-150 ${checked ? 'translate-x-5' : ''}`} /></span>
     </button>
     {description && <p id={helpId} className="mt-1 pr-12 text-xs leading-5 text-muted">{description}</p>}
   </div>

@@ -62,7 +62,7 @@ export function Dialog({ open, title, onClose, children, actions }: { open: bool
     }
     if (!open && node.open) node.close()
   }, [open])
-  return <dialog ref={ref} onClose={onClose} onCancel={(event) => { event.preventDefault(); onClose() }} aria-labelledby={titleId} className="dialog-enter w-[min(92vw,480px)] rounded-xl border border-line bg-surface p-0 text-foreground shadow-2xl backdrop:bg-black/65">
+  return <dialog ref={ref} onClose={onClose} onCancel={(event) => { event.preventDefault(); onClose() }} aria-labelledby={titleId} className="dialog-enter w-[min(92vw,480px)] rounded-2xl border border-line bg-surface p-0 text-foreground shadow-2xl backdrop:bg-black/65">
     <div className="flex items-center justify-between border-b border-line px-5 py-4"><h2 id={titleId} className="text-base font-semibold">{title}</h2><Button variant="ghost" aria-label="Close dialog" onClick={onClose}><X size={17} /></Button></div>
     <div className="p-5 text-sm text-muted">{children}</div>{actions && <div className="flex justify-end gap-2 border-t border-line px-5 py-4">{actions}</div>}
   </dialog>

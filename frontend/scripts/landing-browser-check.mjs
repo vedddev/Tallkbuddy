@@ -11,9 +11,9 @@ const candidates = [
 const browser = candidates.find(existsSync)
 if (!browser) throw new Error('Chrome or Edge is not installed in a known location')
 const webgl = process.env.BROWSER_WEBGL === '1'
-const profile = join(process.cwd(), '.browser-test-profile')
+const profile = join(process.cwd(), '.browser-test-profile', webgl ? 'webgl' : 'fallback')
 mkdirSync(profile, { recursive: true })
-const port = 9230
+const port = webgl ? 9230 : 9231
 const child = spawn(browser, [
   '--headless=new', '--no-sandbox', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
   ...(webgl ? ['--enable-webgl'] : ['--disable-gpu', '--disable-webgl']),
@@ -89,8 +89,9 @@ try {
   const assert = (condition, label) => { if (!condition) throw new Error(label); console.log('PASS', label) }
   async function capture(name) {
     const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
-    const output = join(process.cwd(), 'previews', name)
-    mkdirSync(join(process.cwd(), 'previews'), { recursive: true })
+    const directory = join(process.cwd(), 'previews', 'landing', webgl ? 'webgl' : 'fallback')
+    const output = join(directory, name)
+    mkdirSync(directory, { recursive: true })
     writeFileSync(output, Buffer.from(screenshot.data, 'base64'))
     console.log('Screenshot:', output)
   }
@@ -101,120 +102,103 @@ try {
   await command('Fetch.enable', { patterns: [{ urlPattern: '*://127.0.0.1:5173/api/auth/me*', requestStage: 'Request' }] })
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/' })
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  const onScreen = selector => evaluate(`document.querySelector('${selector}').scrollIntoView({ behavior: 'instant', block: 'center' })`)
+  const step = (index, block = 'center') => evaluate(`document.querySelectorAll('.lp-step')[${index}].scrollIntoView({ behavior: 'instant', block: '${block}' })`)
   const heroReady = await waitFor(`document.querySelector('h1')?.textContent.includes('Different languages.')`, 60000)
   if (!heroReady) console.log('Hero diagnostics:', await evaluate(`({url:location.href,ready:document.readyState,text:document.body?.innerText?.slice(0,400)})`), errors, browserErrors)
   assert(heroReady, 'hero renders')
-  assert(await waitFor(webgl ? `!!document.querySelector('.intro-site canvas')` : `!!document.querySelector('.intro-site .static-scene')`), webgl ? 'WebGL canvas renders' : 'WebGL-unavailable fallback renders')
+  assert(await waitFor(webgl ? `document.querySelector('.lp-stage').dataset.ready === 'true' && !!document.querySelector('.lp-stage canvas.lp-canvas, .lp-canvas canvas')` : `!!document.querySelector('.lp-flat-screen')`), webgl ? 'laptop renders in WebGL' : 'flat screen replaces WebGL')
   if (webgl) {
-    const renderer = await evaluate(`(() => { const gl = document.querySelector('canvas')?.getContext('webgl2'); if (!gl || gl.isContextLost()) return null; const info = gl.getExtension('WEBGL_debug_renderer_info'); return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) })()`)
+    const renderer = await evaluate(`(() => { const gl = document.querySelector('.lp-canvas canvas').getContext('webgl2'); if (!gl || gl.isContextLost()) return null; const info = gl.getExtension('WEBGL_debug_renderer_info'); return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) })()`)
     assert(Boolean(renderer), 'WebGL context remains active')
     console.log('WebGL renderer:', renderer)
-    const cadence = await evaluate(`new Promise(resolve => { let first = 0, frames = 0; function tick(time) { if (!first) first = time; frames++; if (time - first >= 2000) resolve({ frames, seconds: (time - first) / 1000, fps: frames / ((time - first) / 1000) }); else requestAnimationFrame(tick) } requestAnimationFrame(tick) })`)
-    console.log('Headless browser animation-frame cadence (not GPU frame time):', cadence)
-  }
-  assert(await evaluate(`document.querySelector('.nav-launch')?.getAttribute('href') === '/login'`), 'signed-out launch link opens local login')
-  assert(await evaluate(`[...document.querySelectorAll('a[href^="#"]')].every(link => document.querySelector(link.getAttribute('href'))) `), 'all in-page navigation targets exist')
-  assert(await evaluate(`[...document.querySelectorAll('.intro-site a')].filter(link => /Documentation/.test(link.textContent)).every(link => link.getAttribute('href') === '/docs')`), 'documentation links use the local route')
-  await evaluate(`document.querySelector('a[href="#features"]').click()`)
-  await delay(1200)
-  assert(await evaluate(`location.hash === '#features' && scrollY > 500`), 'anchor navigation scrolls')
-  const down = await evaluate('scrollY')
-  await evaluate(`window.scrollTo({top: 0, behavior: 'instant'})`)
-  await delay(450)
-  assert(await evaluate('scrollY') < down, 'reverse scroll works')
-  await capture('interactive-hero.png')
-  if (webgl) {
-    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 430 })
-    await delay(1000)
-    await capture('hero-pointer-left.png')
-    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1200, y: 430 })
-    await delay(1000)
-    await capture('hero-pointer-right.png')
-  }
-  await evaluate(`document.querySelector('#features').scrollIntoView({behavior:'instant'})`)
-  await delay(650)
-  await capture('interactive-globe.png')
-  await evaluate(`document.querySelector('select[aria-label="Target language"]').value = 'ja'; document.querySelector('select[aria-label="Target language"]').dispatchEvent(new Event('change', {bubbles:true})); document.querySelector('.demo-action').click()`)
-  assert(await evaluate(`document.querySelector('.demo-phrase.translated p')?.textContent.includes('異なる言語')`), 'simulated translation selector and action')
-  await evaluate(`document.querySelector('#tab-widget').click()`)
-  assert(await evaluate(`document.querySelector('#product-panel h3')?.textContent === 'Floating captions'`), 'product tabs update')
-  await evaluate(`document.querySelector('.swap-button').click()`)
-  assert(await evaluate(`document.querySelector('select[aria-label="Source language"]')?.value === 'ja' && document.querySelector('select[aria-label="Target language"]')?.value === 'en'`), 'demo swap button exchanges languages')
-  await evaluate(`document.querySelector('#showcase').scrollIntoView({behavior:'instant'})`)
-  await delay(650)
-  await capture('interactive-showcase.png')
-  const firstMetrics = await command('Performance.getMetrics')
-  console.log('Browser metrics after desktop interactions:', Object.fromEntries(firstMetrics.metrics.filter(item => ['JSHeapUsedSize', 'JSHeapTotalSize', 'Nodes', 'JSEventListeners'].includes(item.name)).map(item => [item.name, item.value])))
-  await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
-  await command('Page.navigate', { url: 'http://127.0.0.1:5173/?mobile-check=1' })
-  assert(await waitFor(`location.search === '?mobile-check=1' && document.querySelector('h1')?.textContent.includes('Different languages.')`), 'mobile page reloads')
-  await delay(400)
-  assert(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), '390px layout has no horizontal overflow')
-  await evaluate(`document.querySelector('.mobile-menu-button').click()`)
-  assert(await evaluate(`document.querySelector('.mobile-menu-button').getAttribute('aria-expanded') === 'true'`), 'mobile menu opens')
-  await evaluate(`document.querySelector('.nav-links a[href="#how-it-works"]').click()`)
-  assert(await waitFor(`location.hash === '#how-it-works' && document.querySelector('.mobile-menu-button').getAttribute('aria-expanded') === 'false'`), 'mobile navigation follows section and closes menu')
-  await evaluate(`window.scrollTo({top: 0, behavior: 'instant'})`)
+  } else assert(await waitFor(`(() => { const pixel = document.querySelector('.lp-flat-screen').getContext('2d').getImageData(700, 700, 1, 1).data; return pixel[3] === 255 })()`), 'flat screen shows the call')
+  assert(await evaluate(`document.querySelector('.lp-header .lp-button').getAttribute('href') === '/login'`), 'signed-out header link opens local login')
+  assert(await evaluate(`[...document.querySelectorAll('a[href^="#"]')].every(link => document.querySelector(link.getAttribute('href')))`), 'all in-page navigation targets exist')
+
+  for (const name of ['listening', 'working', 'translated']) assert(await waitFor(`document.querySelector('.lp-stage').dataset.step === '${name}'`, 9000), `hero call reaches ${name}`)
   await delay(500)
-  await capture('interactive-mobile.png')
-  for (const width of [390, 768, 1280, 1440, 1920]) {
-    await command('Emulation.setDeviceMetricsOverride', { width, height: width === 1920 ? 1080 : width === 390 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 768 })
-    await command('Page.navigate', { url: `http://127.0.0.1:5173/?viewport=${width}` })
-    assert(await waitFor(`location.search === '?viewport=${width}' && !!document.querySelector('.hero-visual')`), `${width}px page loads`)
-    await delay(700)
-    assert(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), `${width}px layout has no horizontal overflow`)
-    const separated = await evaluate(`(() => { const text = document.querySelector('.hero-content').getBoundingClientRect(); const visual = document.querySelector('.hero-visual').getBoundingClientRect(); return innerWidth <= 900 ? text.bottom + 16 <= visual.top : text.right + 24 <= visual.left })()`)
-    assert(separated, `${width}px hero columns do not overlap`)
-    assert(await evaluate(`document.querySelector('.hero-lead').getBoundingClientRect().top - document.querySelector('.hero-content h1').getBoundingClientRect().bottom >= 18`), `${width}px hero heading and description have readable spacing`)
-    await capture(`hero-${width}.png`)
-    for (const section of ['how-it-works', 'features', 'demo', 'showcase', 'final']) {
-      const selector = section === 'final' ? '.final-section' : `#${section}`
-      await evaluate(`document.querySelector('${selector}').scrollIntoView({behavior:'instant',block:'start'})`)
-      await delay(350)
-      assert(await evaluate(`(() => { const root = document.querySelector('${selector}'); const heading = root.querySelector('h2'); const bounds = heading.getBoundingClientRect(); return bounds.width > 0 && bounds.left >= -1 && bounds.right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1 })()`), `${width}px ${section} heading is visible without horizontal overflow`)
-      if (['how-it-works', 'demo', 'showcase'].includes(section)) assert(await evaluate(`(() => { const root = document.querySelector('${selector}'); const heading = root.querySelector('h2').getBoundingClientRect(); const description = root.querySelector('.section-heading > p:last-child, .demo-copy > p:last-child').getBoundingClientRect(); return description.top - heading.bottom >= 18 })()`), `${width}px ${section} description clears its heading`)
-      if ([390, 768, 1440].includes(width)) await capture(`${section}-${width}.png`)
-    }
-    await evaluate(`window.scrollTo({top:0,behavior:'instant'})`)
-    await delay(300)
-    if (width <= 900) {
-      await evaluate(`document.querySelector('.hero-visual').scrollIntoView({behavior:'instant',block:'center'})`)
-      await delay(500)
-      await capture(`hero-wave-${width}.png`)
-    }
+  await capture('hero.png')
+  for (const [index, name] of ['listening', 'working', 'translated'].entries()) {
+    await step(index)
+    assert(await waitFor(`document.querySelector('.lp-stage').dataset.active === '${index + 1}' && document.querySelector('.lp-stage').dataset.step === '${name}'`), `step ${index + 1} shows ${name} captions`)
+    await delay(900)
+    await capture(`step-${index + 1}.png`)
   }
-  await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-  assert(await evaluate(`matchMedia('(prefers-reduced-motion: reduce)').matches && !!document.querySelector('h1')`), 'reduced-motion preference retains page content')
-  assert(await evaluate(`getComputedStyle(document.querySelector('.scroll-cue span')).animationName === 'none'`), 'reduced motion disables decorative cue animation')
-  await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
-  await evaluate(`window.scrollTo({top: 0, behavior: 'instant'})`)
-  await delay(600)
   if (webgl) {
-    await evaluate(`document.querySelector('.scene-layer').style.cssText = 'position:absolute;top:200vh;height:100vh'`)
-    assert(await waitFor(`document.querySelector('.scene-layer')?.dataset.renderActive === 'false'`), 'off-screen scene pauses rendering')
-    await evaluate(`document.querySelector('.scene-layer').style.cssText = ''`)
-    assert(await waitFor(`document.querySelector('.scene-layer')?.dataset.renderActive === 'true'`), 'visible scene resumes rendering')
-    const lossSupported = await evaluate(`Boolean(document.querySelector('canvas')?.getContext('webgl2')?.getExtension('WEBGL_lose_context'))`)
-    if (lossSupported) {
-      await evaluate(`document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`)
-      assert(await waitFor(`!!document.querySelector('.static-scene')`), 'lost WebGL context switches to static fallback')
+    // Count draws: motion while scrolling, none at rest.
+    await evaluate(`(() => { const gl = document.querySelector('.lp-canvas canvas').getContext('webgl2'); window.draws = 0; const draw = gl.drawElements.bind(gl); gl.drawElements = (...values) => { window.draws++; draw(...values) } })()`)
+    await step(0)
+    assert(await waitFor(`window.draws > 0`, 3000), 'scrolling moves the laptop')
+    await delay(2500)
+    const resting = await evaluate('window.draws')
+    await delay(1000)
+    assert(await evaluate('window.draws') === resting, 'a resting scene draws nothing')
+  }
+
+  await evaluate(`document.querySelector('a[href="#features"]').click()`)
+  assert(await waitFor(`location.hash === '#features' && Math.abs(document.querySelector('#features').getBoundingClientRect().top) < 3 && document.querySelector('#lp-features').getBoundingClientRect().top > document.querySelector('.lp-header').offsetHeight`), 'anchor navigation shows the section heading below the header')
+  assert(await waitFor(`document.querySelector('.lp-stage').dataset.renderActive === 'false'`), '3D rendering stops off screen')
+
+  await capture('features.png')
+  for (const [selector, name] of [['.lp-tile-terms', 'tiles'], ['.lp-companion', 'companion'], ['.lp-privacy', 'privacy'], ['.lp-footer', 'footer']]) { await onScreen(selector); await delay(200); await capture(`${name}.png`) }
+
+  await onScreen('.lp-choices')
+  await evaluate(`document.querySelector('input[aria-label="Japanese"]').click()`)
+  assert(await waitFor(`document.querySelector('.lp-translation').textContent.includes('会議を木曜日')`), 'choosing a language shows its sentence')
+  await capture('languages.png')
+  await evaluate(`document.querySelector('button[aria-label="Swap languages"]').click()`)
+  assert(await waitFor(`document.querySelector('select[aria-label="Source language"]').value === 'ja' && document.querySelector('input[aria-label="English"]').checked`), 'swap exchanges languages')
+
+  for (const width of [360, 390, 768, 1024, 1280, 1440, 1920]) {
+    await command('Emulation.setDeviceMetricsOverride', { width, height: width < 760 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 760 })
+    await command('Page.navigate', { url: `http://127.0.0.1:5173/?viewport=${width}` })
+    assert(await waitFor(`location.search === '?viewport=${width}' && !!document.querySelector('.lp-hero-copy')`), `${width}px page loads`)
+    await evaluate('document.fonts.ready.then(() => true)')
+    const layout = await evaluate(`(() => { const box = selector => document.querySelector(selector).getBoundingClientRect(); const copy = box('.lp-hero-copy'), title = [...document.querySelectorAll('h1 span')]; return {
+      overflow: document.documentElement.scrollWidth > innerWidth + 1,
+      separated: copy.bottom <= innerHeight && title.every(line => line.getClientRects().length === 1 && (innerWidth < 760 || line.offsetHeight < parseFloat(getComputedStyle(line).fontSize) * 1.5)),
+      clipped: [...document.querySelectorAll('.landing :is(h1, h2, h3, p, td, th, dt, dd, a, select)')].filter(node => { const rect = node.getBoundingClientRect(); return rect.width && !node.closest('.lp-hidden, .lp-skip') && (rect.left < -1 || rect.right > innerWidth + 1) }).map(node => node.textContent.slice(0, 40)) } })()`)
+    assert(!layout.overflow && layout.separated && !layout.clipped.length, `${width}px layout fits (${layout.clipped.join('; ') || 'nothing clipped'})`)
+    if (webgl) assert(await waitFor(`(() => { const canvas = document.querySelector('.lp-canvas canvas')?.getBoundingClientRect(), stage = document.querySelector('.lp-stage'); return stage.dataset.ready === 'true' && !!canvas && Math.abs(canvas.width - stage.clientWidth) < 2 && Math.abs(canvas.height - stage.clientHeight) < 2 })()`), `${width}px scene fills its space`)
+    if (width === 390) {
+      await evaluate(`document.querySelector('.lp-menu-button').click()`)
+      assert(await waitFor(`document.querySelector('.lp-menu-button').getAttribute('aria-expanded') === 'true' && document.querySelector('.lp-links').offsetHeight > 100`), 'mobile menu opens')
+      await evaluate(`document.querySelector('.lp-links a[href="#how-it-works"]').click()`)
+      assert(await waitFor(`location.hash === '#how-it-works' && document.querySelector('.lp-links').offsetHeight === 0`), 'mobile navigation follows section and closes menu')
+      await delay(1200) // Let the smooth scroll finish before returning to the hero.
+      await evaluate(`scrollTo({ top: 0, behavior: 'instant' })`)
     }
+    await delay(1600)
+    await capture(`hero-${width}.png`)
+    if (width === 390) for (const selector of ['.lp-step', '.lp-choices', '.lp-tile-meeting', '.lp-tile-terms', '.lp-privacy', '.lp-footer']) { await onScreen(selector); await delay(700); await capture(`mobile${selector.replace('.lp', '')}.png`) }
+  }
+
+  await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  await command('Page.navigate', { url: 'http://127.0.0.1:5173/?reduced=1' })
+  assert(await waitFor(`location.search === '?reduced=1' && document.querySelector('.lp-stage')?.dataset.step === 'translated'`), 'reduced motion shows one finished example')
+  await delay(3000)
+  assert(await evaluate(`document.querySelector('.lp-stage').dataset.step === 'translated'`), 'reduced motion does not play the call')
+  if (webgl) {
+    await evaluate(`document.querySelector('.lp-canvas canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`)
+    assert(await waitFor(`!!document.querySelector('.lp-flat-screen')`), 'a lost WebGL context switches to the flat screen')
   }
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/docs' })
-  assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Everything You Need to Get Started')`), 'documentation direct URL loads')
+  assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Everything you need to get started')`), 'documentation direct URL loads')
   await capture('docs-1440.png')
   await command('Page.reload')
-  assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Everything You Need to Get Started')`), 'documentation refresh works')
+  assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Everything you need to get started')`), 'documentation refresh works')
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/login' })
   assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Good to have you back')`), 'login direct URL loads')
   await capture('login-1440.png')
-  assert(await evaluate(`!performance.getEntriesByType('resource').some(item => item.name.includes('/src/pages/immersive/') || item.name.includes('/deps/three'))`), 'login route does not load 3D modules')
+  assert(await evaluate(`!performance.getEntriesByType('resource').some(item => item.name.includes('/src/pages/immersive/Scene') || item.name.includes('/deps/three'))`), 'login route does not load 3D modules')
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/dashboard' })
   assert(await waitFor(`location.pathname === '/login' && document.querySelector('h1')?.textContent.includes('Good to have you back')`), 'signed-out dashboard redirects to login')
   authenticated = true
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/dashboard' })
   assert(await waitFor(`location.pathname === '/dashboard' && !!document.querySelector('main')`), 'authenticated dashboard direct URL loads')
-  assert(await evaluate(`!performance.getEntriesByType('resource').some(item => item.name.includes('/src/pages/immersive/') || item.name.includes('/deps/three'))`), 'authenticated dashboard does not load 3D modules')
+  assert(await evaluate(`!performance.getEntriesByType('resource').some(item => item.name.includes('/src/pages/immersive/Scene') || item.name.includes('/deps/three'))`), 'authenticated dashboard does not load 3D modules')
   assert(errors.length === 0, `no uncaught browser exceptions (${errors.join('; ')})`)
 } finally {
   socket?.close()

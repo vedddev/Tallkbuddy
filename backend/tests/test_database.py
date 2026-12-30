@@ -33,6 +33,7 @@ def test_model_tables_constraints_and_timestamps() -> None:
         "translation_messages",
         "glossary_entries",
         "beta_invitations",
+        "profile_pictures",
     }
 
     users = Base.metadata.tables["users"]
@@ -55,6 +56,7 @@ def test_model_tables_constraints_and_timestamps() -> None:
         "translation_messages": ("session_id", "translation_sessions.id"),
         "glossary_entries": ("user_id", "users.id"),
         "beta_invitations": ("used_by_user_id", "users.id"),
+        "profile_pictures": ("user_id", "users.id"),
     }
     for table_name, (column_name, target) in expected_foreign_keys.items():
         table = Base.metadata.tables[table_name]
@@ -108,11 +110,13 @@ def test_database_session_closes_and_rolls_back_on_failure(monkeypatch: pytest.M
 
 def test_engine_has_bounded_pool_and_command_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
-    fake_engine = object()
+    created: list[object] = []
+    real_create_engine = database_session.create_async_engine
 
-    def fake_create_engine(url: str, **options: object) -> object:
+    def recording_create_engine(url: str, **options: object) -> object:
         captured.update(url=url, **options)
-        return fake_engine
+        created.append(real_create_engine(url, **options))
+        return created[-1]
 
     settings = Settings(
         _env_file=None,
@@ -120,34 +124,28 @@ def test_engine_has_bounded_pool_and_command_timeout(monkeypatch: pytest.MonkeyP
         database_pool_size=3,
         database_max_overflow=2,
         database_pool_timeout_seconds=4,
+        database_connect_timeout_seconds=6,
         database_command_timeout_seconds=9,
     )
     monkeypatch.setattr(database_session, "get_settings", lambda: settings)
-    monkeypatch.setattr(database_session, "create_async_engine", fake_create_engine)
+    monkeypatch.setattr(database_session, "create_async_engine", recording_create_engine)
     database_session.get_engine.cache_clear()
     try:
-        assert database_session.get_engine() is fake_engine
+        assert [database_session.get_engine()] == created
         assert captured["pool_size"] == 3
         assert captured["max_overflow"] == 2
         assert captured["pool_timeout"] == 4
-        assert captured["connect_args"] == {"command_timeout": 9}
+        assert captured["connect_args"] == {"timeout": 6, "command_timeout": 9}
     finally:
         database_session.get_engine.cache_clear()
 
 
 @pytest.mark.parametrize("path", ["/api/health/db", "/api/health/ready"])
-def test_database_health_succeeds_with_available_session(path: str) -> None:
+def test_database_health_succeeds_with_available_session(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     fake = FakeSession()
-
-    async def override_session():
-        yield fake
-
-    app.dependency_overrides[database_session.get_db_session] = override_session
-    try:
-        with TestClient(app) as client:
-            response = client.get(path)
-    finally:
-        app.dependency_overrides.clear()
+    monkeypatch.setattr(database_session, "get_sessionmaker", lambda: lambda: fake)
+    with TestClient(app) as client:
+        response = client.get(path)
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
@@ -155,18 +153,11 @@ def test_database_health_succeeds_with_available_session(path: str) -> None:
 
 
 @pytest.mark.parametrize("path", ["/api/health/db", "/api/health/ready"])
-def test_database_health_hides_connection_error(path: str) -> None:
+def test_database_health_hides_connection_error(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     fake = FakeSession(RuntimeError("private connection details"))
-
-    async def override_session():
-        yield fake
-
-    app.dependency_overrides[database_session.get_db_session] = override_session
-    try:
-        with TestClient(app) as client:
-            response = client.get(path)
-    finally:
-        app.dependency_overrides.clear()
+    monkeypatch.setattr(database_session, "get_sessionmaker", lambda: lambda: fake)
+    with TestClient(app) as client:
+        response = client.get(path)
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Database unavailable"}
@@ -207,7 +198,7 @@ def test_initial_migration_emits_expected_postgresql_schema() -> None:
     assert "CREATE UNIQUE INDEX ix_users_email" in result.stdout
     assert "CREATE UNIQUE INDEX ix_user_sessions_token_hash" in result.stdout
     assert "UNIQUE (user_id)" in result.stdout
-    assert result.stdout.count("ON DELETE CASCADE") == 6
+    assert result.stdout.count("ON DELETE CASCADE") == 7
     assert "ADD COLUMN parent_session_id UUID" in result.stdout
     assert "fk_user_sessions_parent_session_id" in result.stdout
     assert "CREATE INDEX ix_user_sessions_parent_session_id" in result.stdout

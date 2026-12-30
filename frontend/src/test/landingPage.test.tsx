@@ -2,6 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../App'
 import { api, ApiError } from '../lib/api'
+import { findDocumentationTopic } from '../lib/documentation'
+import { landingLanguages } from '../pages/immersive/languages'
+import supportedLanguages from '../../../shared/languages.json'
 
 const user = { id: 'user-1', name: 'Taylor', email: 'taylor@example.com', is_active: true, email_verified: false, created_at: new Date().toISOString() }
 
@@ -16,12 +19,37 @@ it('renders the public 3D landing content without capture or provider requests',
   render(<App />)
   expect(await screen.findByRole('heading', { name: /Different languages. One conversation./ })).toBeInTheDocument()
   expect(screen.getByText(/simulated; no microphone, account or AI request/i)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Translate example' })).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'Hindi' })).toBeChecked()
   expect(screen.getAllByRole('link', { name: 'Documentation' })[0]).toHaveAttribute('href', '/docs')
   expect(screen.getByRole('link', { name: /Try TalkBuddy/ })).toHaveAttribute('href', '/login')
   expect(health).not.toHaveBeenCalled()
   expect(translate).not.toHaveBeenCalled()
   expect(document.title).toContain('Different languages')
+})
+
+it('shows the example sentence in the chosen language, in either direction', async () => {
+  signedOut()
+  render(<App />)
+  expect(await screen.findByText('क्या हम मीटिंग गुरुवार को रख सकते हैं?')).toHaveAttribute('lang', 'hi')
+  fireEvent.click(screen.getByRole('radio', { name: 'French' }))
+  expect(screen.queryByText('क्या हम मीटिंग गुरुवार को रख सकते हैं?')).not.toBeInTheDocument()
+  expect(screen.getByText(/On peut déplacer/)).toHaveAttribute('lang', 'fr')
+  fireEvent.click(screen.getByRole('button', { name: 'Swap languages' }))
+  expect(screen.getByLabelText('Source language')).toHaveValue('fr')
+  expect(screen.getByRole('radio', { name: 'English' })).toBeChecked()
+})
+
+it('offers exactly the languages the product supports', async () => {
+  expect(landingLanguages.map((language) => language.code).sort()).toEqual(supportedLanguages.filter((language) => language.api_enabled).map((language) => language.code).sort())
+})
+
+it('links only to documentation pages that exist', async () => {
+  signedOut()
+  render(<App />)
+  await screen.findByRole('heading', { name: /Different languages. One conversation./ })
+  const guides = screen.getAllByRole('link').map((link) => link.getAttribute('href') ?? '').filter((href) => href.startsWith('/docs/'))
+  expect(guides.length).toBeGreaterThan(8)
+  guides.forEach((href) => expect(findDocumentationTopic(href.slice('/docs/'.length)), href).toBeDefined())
 })
 
 it('keeps section navigation and the mobile menu usable', async () => {

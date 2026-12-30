@@ -7,8 +7,8 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { NavigationSafetyProvider } from './contexts/NavigationSafetyContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { FeatureMemoryProvider } from './contexts/FeatureMemoryContext'
+import { ProfilePictureProvider } from './contexts/ProfilePictureContext'
 import { OnboardingProvider } from './contexts/OnboardingContext'
-import { AuthPage } from './pages/AuthPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { TranslatePage } from './pages/TranslatePage'
 
@@ -41,6 +41,7 @@ const GlossaryPage = lazy(() => import('./pages/GlossaryPage').then((module) => 
 const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage').then((module) => ({ default: module.DiagnosticsPage })))
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then((module) => ({ default: module.HelpPage })))
+const AuthPage = lazy(() => import('./pages/AuthPage').then((module) => ({ default: module.AuthPage })))
 const DocumentationPage = lazy(() => import('./pages/DocumentationPage').then((module) => ({ default: module.DocumentationPage })))
 const ImmersiveLandingPage = lazy(() => import('./pages/immersive/ImmersiveLandingPage').then((module) => ({ default: module.ImmersiveLandingPage })))
 
@@ -49,7 +50,7 @@ function PrivateLayout() {
   const location = useLocation()
   if (loading) return <TalkBuddyLoader label="Checking your session" fullPage />
   if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
-  return <NavigationSafetyProvider><OnboardingProvider><WorkspaceErrorBoundary route={location.pathname}><AppShell><Suspense fallback={<TalkBuddyLoader label="Loading workspace" />}><Outlet /></Suspense></AppShell></WorkspaceErrorBoundary></OnboardingProvider></NavigationSafetyProvider>
+  return <NavigationSafetyProvider><ProfilePictureProvider key={user.id}><OnboardingProvider><WorkspaceErrorBoundary route={location.pathname}><AppShell><Suspense fallback={<TalkBuddyLoader label="Loading workspace" />}><Outlet /></Suspense></AppShell></WorkspaceErrorBoundary></OnboardingProvider></ProfilePictureProvider></NavigationSafetyProvider>
 }
 
 function WorkspaceRoute() {
@@ -65,8 +66,8 @@ function createRouter() {
     <Route path="/" element={<Suspense fallback={<TalkBuddyLoader label="Loading TalkBuddy" fullPage />}><ImmersiveLandingPage /></Suspense>} />
     <Route path="/docs" element={<Suspense fallback={<TalkBuddyLoader label="Loading documentation" fullPage />}><DocumentationPage /></Suspense>} />
     <Route path="/docs/:slug" element={<Suspense fallback={<TalkBuddyLoader label="Loading documentation" fullPage />}><DocumentationPage /></Suspense>} />
-    <Route path="/login" element={<AuthPage mode="login" />} />
-    <Route path="/register" element={<AuthPage mode="register" />} />
+    <Route path="/login" element={<Suspense fallback={<TalkBuddyLoader label="Loading sign in" fullPage />}><AuthPage mode="login" /></Suspense>} />
+    <Route path="/register" element={<Suspense fallback={<TalkBuddyLoader label="Loading registration" fullPage />}><AuthPage mode="register" /></Suspense>} />
     <Route element={<PrivateLayout />}>
       <Route path="/dashboard" element={<OverviewPage />} />
       <Route path="/overview" element={<Navigate to="/dashboard" replace />} />

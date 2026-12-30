@@ -1,315 +1,272 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Html, RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
-import { BRAND_BAR_HEIGHTS } from './BrandMark'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { captionBox, drawCall, loadCaptionImages, SCREEN_HEIGHT, SCREEN_WIDTH, type CaptionStep } from './callScreen'
 
-type ProductId = 'browser' | 'desktop' | 'widget' | 'intelligence'
-type SceneProps = {
-  scroll: React.MutableRefObject<number>
-  stages: React.MutableRefObject<{ hero: number; process: number; globe: number; product: number; final: number }>
-  pointer: React.MutableRefObject<{ x: number; y: number }>
-  globeRotation: React.MutableRefObject<number>
-  heroVisual: React.RefObject<HTMLDivElement | null>
-  activeProduct: ProductId
-  reducedMotion: boolean
-  renderActive: boolean
-  onContextLost: () => void
-}
-const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value))
-const smooth = (a: number, b: number, value: number) => { const t = clamp((value - a) / (b - a)); return t * t * (3 - 2 * t) }
-function seededRandom(seed: number) { return () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296 } }
-const particleVertex = /* glsl */ `
-  attribute vec3 aStart;
-  attribute vec3 aTarget;
-  attribute float aSize;
-  attribute float aPhase;
-  uniform float uTime;
-  uniform float uAssembly;
-  uniform float uScale;
-  uniform float uOffsetX;
-  uniform float uOffsetY;
-  varying float vGlow;
-  varying vec2 vScreen;
-  void main() {
-    vec3 drift = aStart + vec3(
-      sin(uTime * 0.24 + aPhase * 6.2831) * 0.20,
-      cos(uTime * 0.19 + aPhase * 8.1) * 0.15,
-      sin(uTime * 0.16 + aPhase * 5.3) * 0.12
-    );
-    vec3 p = mix(drift, aTarget, uAssembly);
-    p.x *= uScale;
-    p.y *= uScale;
-    p.xy += vec2(uOffsetX, uOffsetY);
-    vec4 view = modelViewMatrix * vec4(p, 1.0);
-    gl_Position = projectionMatrix * view;
-    vScreen = gl_Position.xy / gl_Position.w;
-    gl_PointSize = min(7.0, aSize * (15.0 / max(1.0, -view.z)));
-    vGlow = 0.58 + 0.42 * uAssembly + 0.09 * sin(aPhase * 29.0 + uTime);
-  }
-`
-const particleFragment = /* glsl */ `
-  uniform float uAssembly;
-  uniform float uOpacity;
-  uniform float uClipActive;
-  uniform vec4 uClipRect;
-  varying float vGlow;
-  varying vec2 vScreen;
-  void main() {
-    if (uClipActive > 0.5 && (
-      vScreen.x < uClipRect.x || vScreen.x > uClipRect.y ||
-      vScreen.y < uClipRect.z || vScreen.y > uClipRect.w
-    )) discard;
-    float radius = length(gl_PointCoord - vec2(0.5));
-    float core = 1.0 - smoothstep(0.05, 0.27, radius);
-    float halo = 1.0 - smoothstep(0.12, 0.50, radius);
-    vec3 violet = mix(vec3(0.42, 0.25, 0.78), vec3(0.82, 0.69, 1.0), uAssembly);
-    gl_FragColor = vec4(violet * (core * 1.35 + halo * 0.34), halo * vGlow * uOpacity);
-  }
-`
+const WIDTH = 3.24
+const DEPTH = 2.24
+const BASE_HEIGHT = 0.085
+const LID_HEIGHT = 2.12
+const PANEL_WIDTH = 3.1
+const PANEL_HEIGHT = PANEL_WIDTH * SCREEN_HEIGHT / SCREEN_WIDTH
 
-function ParticleField({ stages, reducedMotion, heroVisual }: Pick<SceneProps, 'stages' | 'reducedMotion' | 'heroVisual'>) {
-  const points = useRef<THREE.Points>(null)
-  const material = useRef<THREE.ShaderMaterial>(null)
-  const projectedOrigin = useMemo(() => new THREE.Vector3(), [])
-  const geometry = useMemo(() => {
-    const count = window.innerWidth < 700 ? 1800 : 4800
-    const random = seededRandom(0x7a1bbadd)
-    const starts = new Float32Array(count * 3)
-    const targets = new Float32Array(count * 3)
-    const sizes = new Float32Array(count)
-    const phases = new Float32Array(count)
-    for (let i = 0; i < count; i++) {
-      const bar = i % BRAND_BAR_HEIGHTS.length
-      const k = i * 3
-      const angle = random() * Math.PI * 2
-      const radius = 3 + Math.sqrt(random()) * 7
-      starts[k] = Math.cos(angle) * radius
-      starts[k + 1] = Math.sin(angle) * radius * 0.65
-      starts[k + 2] = (random() - 0.5) * 12
-      targets[k] = (bar - 2.5) * 0.86 + (random() - 0.5) * 0.19
-      targets[k + 1] = (random() - 0.5) * BRAND_BAR_HEIGHTS[bar] / 5.5
-      targets[k + 2] = (random() - 0.5) * 0.18
-      sizes[i] = 2 + random() * 2.8
-      phases[i] = random()
-    }
-    const result = new THREE.BufferGeometry()
-    result.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
-    result.setAttribute('aStart', new THREE.BufferAttribute(starts, 3))
-    result.setAttribute('aTarget', new THREE.BufferAttribute(targets, 3))
-    result.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1))
-    result.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1))
-    result.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30)
-    return result
-  }, [])
-  useEffect(() => () => geometry.dispose(), [geometry])
-  useFrame(state => {
-    if (!material.current) return
-    const hero = stages.current.hero
-    const final = stages.current.final
-    const globe = stages.current.globe
-    if (points.current) points.current.visible = globe < 0.99
-    material.current.uniforms.uAssembly.value = Math.max(hero, final)
-    material.current.uniforms.uOpacity.value = (1 - globe) * (state.size.width < 700
-      ? Math.max(hero, 0.24 * (1 - final), 0.06 * final)
-      : Math.max(hero, final * 0.7, 0.24))
-    const rect = heroVisual.current?.getBoundingClientRect()
-    let heroScale = 1
-    if (rect && state.camera instanceof THREE.PerspectiveCamera) {
-      const viewHeight = 2 * Math.tan(THREE.MathUtils.degToRad(state.camera.fov / 2)) * Math.abs(state.camera.position.z)
-      const viewWidth = viewHeight * state.size.width / state.size.height
-      projectedOrigin.set(0, 0, 0).project(state.camera)
-      const targetX = (rect.left + rect.width / 2) / state.size.width * 2 - 1
-      const targetY = 1 - (rect.top + rect.height / 2) / state.size.height * 2
-      material.current.uniforms.uOffsetX.value = hero * (targetX - projectedOrigin.x) * viewWidth / 2
-      material.current.uniforms.uOffsetY.value = hero * (targetY - projectedOrigin.y) * viewHeight / 2
-      heroScale = Math.min(1, (rect.width - 32) / (4.5 / viewHeight * state.size.height), (rect.height - 32) / (3.4 / viewHeight * state.size.height))
-      material.current.uniforms.uClipRect.value.set(rect.left / state.size.width * 2 - 1, rect.right / state.size.width * 2 - 1, 1 - rect.bottom / state.size.height * 2, 1 - rect.top / state.size.height * 2)
-      material.current.uniforms.uClipActive.value = rect.bottom > 0 && rect.top < state.size.height && hero > 0.05 ? 1 : 0
-    }
-    material.current.uniforms.uScale.value = hero * Math.max(0.55, heroScale) + (1 - hero) * (0.4 + final * 0.6)
-    material.current.uniforms.uTime.value = reducedMotion ? 0 : state.clock.elapsedTime
-  })
-  return <points ref={points} geometry={geometry} frustumCulled={false}><shaderMaterial ref={material} vertexShader={particleVertex} fragmentShader={particleFragment}
-    uniforms={{ uTime: { value: 0 }, uAssembly: { value: 1 }, uOpacity: { value: 1 }, uScale: { value: 1 }, uOffsetX: { value: 0 }, uOffsetY: { value: 0 }, uClipActive: { value: 0 }, uClipRect: { value: new THREE.Vector4() } }} transparent depthWrite={false}
-    blending={THREE.AdditiveBlending} toneMapped={false} /></points>
+function slab(width: number, height: number, depth: number, radius: number, bevel = 0.014) {
+  const x = width / 2 - bevel, y = height / 2 - bevel
+  const shape = new THREE.Shape()
+  shape.moveTo(-x + radius, -y)
+  shape.lineTo(x - radius, -y); shape.absarc(x - radius, -y + radius, radius, -Math.PI / 2, 0)
+  shape.lineTo(x, y - radius); shape.absarc(x - radius, y - radius, radius, 0, Math.PI / 2)
+  shape.lineTo(-x + radius, y); shape.absarc(-x + radius, y - radius, radius, Math.PI / 2, Math.PI)
+  shape.lineTo(-x, -y + radius); shape.absarc(-x + radius, -y + radius, radius, Math.PI, Math.PI * 1.5)
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: depth - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 16 })
+  geometry.translate(0, 0, bevel - depth / 2)
+  return geometry
 }
 
-function CameraRig({ scroll, pointer, reducedMotion }: Pick<SceneProps, 'scroll' | 'pointer' | 'reducedMotion'>) {
-  const { camera } = useThree()
-  const destination = useMemo(() => new THREE.Vector3(), [])
-  useFrame((_, delta) => {
-    const p = scroll.current
-    const flight = smooth(0.12, 0.31, p)
-    const back = smooth(0.31, 0.44, p)
-    const x = flight * (1 - back) * 1.2 + (reducedMotion ? 0 : pointer.current.x * 0.16)
-    const z = 13.5 - flight * 10.3 + back * 10.3
-    const y = (reducedMotion ? 0 : pointer.current.y * 0.12) + Math.sin(p * Math.PI * 3) * 0.18
-    const damping = reducedMotion ? 1 : 1 - Math.exp(-delta * 3.5)
-    camera.position.lerp(destination.set(x, y, z), damping)
-    camera.lookAt(0, 0, -3 * flight)
-  }, -1)
-  return null
-}
-
-function SignalWaves({ stages, scroll, reducedMotion }: Pick<SceneProps, 'stages' | 'scroll' | 'reducedMotion'>) {
-  const count = 96
-  const geometries = useMemo(() => Array.from({ length: 3 }, () => {
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
-    return geometry
-  }), [])
-  const materials = useMemo(() => [0xa78bfa, 0x7542d9, 0xe3d5ff].map(color => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })), [])
-  const lines = useMemo(() => geometries.map((geometry, i) => new THREE.Line(geometry, materials[i])), [geometries, materials])
-  useEffect(() => () => { geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()) }, [geometries, materials])
-  useFrame(state => {
-    const p = scroll.current
-    const visible = stages.current.process
-    if (visible < 0.001) {
-      materials.forEach(material => { material.opacity = 0 })
-      return
-    }
-    const merge = smooth(0.25, 0.35, p)
-    const time = reducedMotion ? 0 : state.clock.elapsedTime
-    geometries.forEach((geometry, lane) => {
-      const positions = geometry.getAttribute('position') as THREE.BufferAttribute
-      for (let i = 0; i < count; i++) {
-        const x = (i / (count - 1) - 0.5) * 10
-        const envelope = Math.exp(-x * x * 0.07)
-        const individual = Math.sin(x * (2.1 + lane * 0.3) + time * 1.6) * envelope * 0.32
-        const unified = Math.sin(x * 2.4 + time * 1.8) * envelope * 0.54
-        positions.setXYZ(i, x, (lane - 1) * (1 - merge) * 1.25 + individual * (1 - merge) + unified * merge, -1.8)
-      }
-      positions.needsUpdate = true
-      materials[lane].opacity = visible * (lane === 2 ? 0.8 : 0.55)
+/** Key centers and widths, in rows from the hinge to the front. */
+const keys = (() => {
+  const rows = [
+    Array(14).fill(1), [...Array(13).fill(1), 1.6], [1.5, ...Array(12).fill(1), 1.1], [1.8, ...Array(11).fill(1), 1.8],
+    [2.3, ...Array(10).fill(1), 2.3], [1.2, 1, 1, 1.3, 5.2, 1.3, 1, 1, 1, 1],
+  ] as number[][]
+  const width = 2.74, gap = 0.028
+  return rows.flatMap((row, index) => {
+    const unit = (width - gap * (row.length - 1)) / row.reduce((sum, key) => sum + key, 0)
+    let x = -width / 2
+    return row.map((key) => {
+      const size = key * unit
+      const placed = { x: x + size / 2, z: -0.83 + index * 0.176, width: size }
+      x += size + gap
+      return placed
     })
   })
-  return <group>{lines.map((line, i) => <primitive key={i} object={line} />)}</group>
-}
+})()
 
-function Globe({ stages, pointer, globeRotation, reducedMotion }: Pick<SceneProps, 'stages' | 'pointer' | 'globeRotation' | 'reducedMotion'>) {
-  const group = useRef<THREE.Group>(null)
-  const points = useRef<THREE.InstancedMesh>(null)
-  const material = useRef<THREE.MeshBasicMaterial>(null)
-  const labels = useRef<Array<HTMLDivElement | null>>([])
+function Keyboard() {
+  const mesh = useRef<THREE.InstancedMesh>(null)
+  const geometry = useMemo(() => slab(0.2, 0.148, 0.022, 0.018, 0.005), [])
+  useEffect(() => () => geometry.dispose(), [geometry])
   useEffect(() => {
-    if (!points.current) return
-    const dummy = new THREE.Object3D()
-    const total = points.current.count
-    for (let i = 0; i < total; i++) {
-      const y = 1 - (i / (total - 1)) * 2
-      const radius = Math.sqrt(1 - y * y)
-      const angle = i * 2.399963229728653
-      dummy.position.set(Math.cos(angle) * radius * 2.08, y * 2.08, Math.sin(angle) * radius * 2.08)
-      dummy.scale.setScalar(i % 8 === 0 ? 0.055 : 0.027)
-      dummy.updateMatrix()
-      points.current.setMatrixAt(i, dummy.matrix)
-    }
-    points.current.instanceMatrix.needsUpdate = true
+    const placement = new THREE.Object3D()
+    placement.rotation.x = -Math.PI / 2
+    keys.forEach((key, index) => {
+      placement.position.set(key.x, BASE_HEIGHT + 0.003, key.z)
+      placement.scale.set(key.width / 0.2, 1, 1)
+      placement.updateMatrix()
+      mesh.current!.setMatrixAt(index, placement.matrix)
+    })
+    mesh.current!.instanceMatrix.needsUpdate = true
   }, [])
-  useFrame((state, delta) => {
-    const visible = stages.current.globe
-    if (visible < 0.001) {
-      if (group.current) group.current.visible = false
-      labels.current.forEach(label => { if (label) label.style.visibility = 'hidden' })
-      return
+  return <instancedMesh ref={mesh} args={[geometry, undefined, keys.length]} frustumCulled={false}>
+    <meshStandardMaterial color="#1d1e23" roughness={0.62} />
+  </instancedMesh>
+}
+
+/** Soft contact shadow, painted once instead of rendered every frame. */
+function useShadowTexture() {
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 512
+    const context = canvas.getContext('2d')!
+    context.shadowOffsetX = 1000
+    for (const [blur, alpha, inset] of [[90, 0.34, 120], [28, 0.42, 104]]) {
+      context.shadowBlur = blur
+      context.shadowColor = `rgba(24, 22, 40, ${alpha})`
+      context.fillRect(inset - 1000, inset, 512 - inset * 2, 512 - inset * 2)
     }
-    if (group.current) {
-      group.current.visible = visible > 0.01
-      const target = globeRotation.current + (reducedMotion ? 0 : state.clock.elapsedTime * 0.09 + pointer.current.x * 0.2)
-      group.current.rotation.y = THREE.MathUtils.damp(group.current.rotation.y, target, 2.5, delta)
-      group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, reducedMotion ? 0.16 : 0.16 - pointer.current.y * 0.1, 2.5, delta)
-      group.current.scale.setScalar((0.92 + visible * 0.08) * (state.size.width < 900 ? 0.75 : 1))
+    return new THREE.CanvasTexture(canvas)
+  }, [])
+  useEffect(() => () => texture.dispose(), [texture])
+  return texture
+}
+
+const CAPTION_WIDTH = captionBox.width / SCREEN_WIDTH * PANEL_WIDTH
+const CAPTION_HEIGHT = captionBox.height / SCREEN_HEIGHT * PANEL_HEIGHT
+const captionPlace = {
+  x: ((captionBox.x + captionBox.width / 2) / SCREEN_WIDTH - 0.5) * PANEL_WIDTH,
+  y: LID_HEIGHT / 2 + (0.5 - (captionBox.y + captionBox.height / 2) / SCREEN_HEIGHT) * PANEL_HEIGHT,
+}
+
+/** The call and the caption window are separate, so the captions can float above the screen. */
+function useScreenTextures(step: CaptionStep, reducedMotion: boolean, onReady: () => void) {
+  const { gl, invalidate } = useThree()
+  const drawn = useRef<{ context: CanvasRenderingContext2D; images: Awaited<ReturnType<typeof loadCaptionImages>> } | null>(null)
+  const [ready, setReady] = useState(false)
+  const textures = useMemo(() => {
+    const create = (width: number, height: number) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const result = new THREE.CanvasTexture(canvas)
+      result.colorSpace = THREE.SRGBColorSpace
+      result.anisotropy = gl.capabilities.getMaxAnisotropy()
+      return result
     }
-    if (material.current) material.current.opacity = visible * 0.9
-    labels.current.forEach(label => { if (label) { label.style.opacity = String(visible); label.style.visibility = visible < 0.01 ? 'hidden' : 'visible' } })
-  })
-  return <group ref={group} position={[window.innerWidth < 900 ? 0 : 2.6, window.innerWidth < 900 ? -2 : 0, -1]} visible={false}>
-    <mesh><sphereGeometry args={[2.02, 24, 16]} /><meshBasicMaterial color="#8d64ed" wireframe transparent opacity={0.13} depthWrite={false} /></mesh>
-    <instancedMesh ref={points} args={[undefined, undefined, 180]}><sphereGeometry args={[1, 6, 6]} /><meshBasicMaterial ref={material} color="#c9adff" transparent opacity={0} depthWrite={false} /></instancedMesh>
-    {[0, 1, 2].map((i) => <mesh key={i} rotation={[Math.PI * 0.25 + i * 0.55, i * 0.4, i * 0.35]}><torusGeometry args={[2.25, 0.009, 3, 96]} /><meshBasicMaterial color={i === 1 ? '#ddd0ff' : '#7950df'} transparent opacity={0.42} depthWrite={false} /></mesh>)}
-    <Html center position={[-2.8, 1.8, 0]} style={{ pointerEvents: 'none' }}><div ref={node => { labels.current[0] = node }} className="globe-word" style={{ visibility: 'hidden' }}>HELLO <span>EN</span></div></Html>
-    <Html center position={[2.3, 1.4, 0]} style={{ pointerEvents: 'none' }}><div ref={node => { labels.current[1] = node }} className="globe-word" style={{ visibility: 'hidden' }}>नमस्ते <span>HI</span></div></Html>
-    <Html center position={[-2.5, -1.7, 0]} style={{ pointerEvents: 'none' }}><div ref={node => { labels.current[2] = node }} className="globe-word" style={{ visibility: 'hidden' }}>こんにちは <span>JA</span></div></Html>
-    <Html center position={[2.4, -1.6, 0]} style={{ pointerEvents: 'none' }}><div ref={node => { labels.current[3] = node }} className="globe-word" style={{ visibility: 'hidden' }}>BONJOUR <span>FR</span></div></Html>
-  </group>
-}
+    return { call: create(SCREEN_WIDTH, SCREEN_HEIGHT), captions: create(1410, 1080) }
+  }, [gl])
+  useEffect(() => () => { textures.call.dispose(); textures.captions.dispose() }, [textures])
 
-function ProductModel({ stages, activeProduct, pointer, reducedMotion }: Pick<SceneProps, 'stages' | 'activeProduct' | 'pointer' | 'reducedMotion'>) {
-  const group = useRef<THREE.Group>(null)
-  const frame = useRef<THREE.Mesh>(null)
-  useFrame((state, delta) => {
-    const visible = stages.current.product
-    if (!group.current) return
-    group.current.visible = visible > 0.01 && state.size.width >= 760
-    if (!group.current.visible) return
-    group.current.rotation.y = THREE.MathUtils.damp(group.current.rotation.y, reducedMotion ? -0.18 : -0.18 + pointer.current.x * 0.12, 2, delta)
-    group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, reducedMotion ? 0.08 : 0.08 + pointer.current.y * 0.06, 2, delta)
-    group.current.scale.setScalar(0.7 + visible * 0.3)
-    if (frame.current) frame.current.position.y = reducedMotion ? 0 : Math.sin(state.clock.elapsedTime * 0.7) * 0.08
-  })
-  return <group ref={group} position={[window.innerWidth < 900 ? 0 : 2.7, 0, 0]} visible={false}>
-    <RoundedBox ref={frame} args={[5.0, activeProduct === 'widget' ? 1.5 : 3.15, 0.23]} radius={0.24} smoothness={4}>
-      <meshStandardMaterial color={activeProduct === 'desktop' ? '#191621' : '#15111e'} metalness={0.16} roughness={0.35} />
-    </RoundedBox>
-    <mesh position={[0, activeProduct === 'widget' ? 0 : 1.32, 0.15]}><planeGeometry args={[4.35, 0.025]} /><meshBasicMaterial color="#7653bc" /></mesh>
-    <mesh position={[-1.95, 0.87, 0.17]}><sphereGeometry args={[0.07, 8, 8]} /><meshBasicMaterial color="#a985ff" /></mesh>
-    <mesh position={[-1.71, 0.87, 0.17]}><sphereGeometry args={[0.07, 8, 8]} /><meshBasicMaterial color="#4e3a6e" /></mesh>
-    <mesh position={[-1.47, 0.87, 0.17]}><sphereGeometry args={[0.07, 8, 8]} /><meshBasicMaterial color="#4e3a6e" /></mesh>
-    <mesh position={[-0.4, 0.12, 0.18]}><planeGeometry args={[3.25, 0.10]} /><meshBasicMaterial color="#8a6ac4" /></mesh>
-    <mesh position={[-0.8, -0.32, 0.18]}><planeGeometry args={[2.45, 0.07]} /><meshBasicMaterial color="#51426d" /></mesh>
-    <mesh position={[-0.55, -0.71, 0.18]}><planeGeometry args={[2.95, 0.07]} /><meshBasicMaterial color="#51426d" /></mesh>
-  </group>
-}
-
-function AdaptiveDpr() {
-  const setDpr = useThree(state => state.setDpr)
-  const maxDpr = window.innerWidth < 700 ? 1.2 : 1.5
-  const sample = useRef({ frames: 0, seconds: 0, dpr: Math.min(window.devicePixelRatio || 1, maxDpr), slow: 0, fast: 0 })
-  useFrame((_, delta) => {
-    const state = sample.current
-    state.frames++; state.seconds += delta
-    if (state.seconds < 2) return
-    const fps = state.frames / state.seconds
-    state.slow = fps < 43 ? state.slow + 1 : 0
-    state.fast = fps > 57 ? state.fast + 1 : 0
-    if (state.slow >= 2 && state.dpr > 1) { state.dpr = Math.max(1, state.dpr - 0.25); setDpr(state.dpr); state.slow = 0 }
-    if (state.fast >= 4 && state.dpr < Math.min(window.devicePixelRatio || 1, maxDpr)) { state.dpr = Math.min(maxDpr, state.dpr + 0.25); setDpr(state.dpr); state.fast = 0 }
-    state.frames = 0; state.seconds = 0
-  })
-  return null
-}
-
-function Bloom() {
-  const { gl, scene, camera, size, viewport } = useThree()
-  const composer = useMemo(() => {
-    const result = new EffectComposer(gl)
-    result.addPass(new RenderPass(scene, camera))
-    result.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), 0.35, 0.28, 0.35))
-    return result
-  }, [gl, scene, camera])
-  useEffect(() => { composer.setPixelRatio(Math.min(viewport.dpr, 1)); composer.setSize(size.width, size.height) }, [composer, size.width, size.height, viewport.dpr])
-  useEffect(() => () => composer.dispose(), [composer])
-  useFrame((_, delta) => composer.render(delta), 1)
-  return null
-}
-
-function SceneRefresh({ reducedMotion }: { reducedMotion: boolean }) {
-  const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
-    if (!reducedMotion) return
-    const refresh = () => invalidate()
-    window.addEventListener('talkbuddy:scene-update', refresh)
-    return () => window.removeEventListener('talkbuddy:scene-update', refresh)
-  }, [invalidate, reducedMotion])
-  return null
+    let active = true
+    void loadCaptionImages().then((images) => {
+      if (!active) return
+      drawCall((textures.call.image as HTMLCanvasElement).getContext('2d')!)
+      textures.call.needsUpdate = true
+      drawn.current = { context: (textures.captions.image as HTMLCanvasElement).getContext('2d')!, images }
+      setReady(true)
+      onReady()
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [onReady, textures])
+
+  const shown = useRef<CaptionStep | null>(null)
+  useEffect(() => {
+    if (!ready || !drawn.current) return
+    const { context, images } = drawn.current
+    const { width, height } = context.canvas
+    const previous = shown.current
+    shown.current = step
+    let frame = 0
+    const started = performance.now()
+    const paint = () => {
+      const mix = reducedMotion || !previous ? 1 : Math.min(1, (performance.now() - started) / 220)
+      context.clearRect(0, 0, width, height)
+      if (previous && mix < 1) context.drawImage(images[previous], 0, 0, width, height)
+      context.globalAlpha = mix
+      context.drawImage(images[step], 0, 0, width, height)
+      context.globalAlpha = 1
+      textures.captions.needsUpdate = true
+      invalidate()
+      if (mix < 1) frame = requestAnimationFrame(paint)
+    }
+    paint()
+    return () => cancelAnimationFrame(frame)
+  }, [invalidate, ready, reducedMotion, step, textures])
+  return textures
 }
 
-function ContextLossFallback({ onContextLost }: { onContextLost: () => void }) {
-  const gl = useThree(state => state.gl)
+/** Lift and rise move the caption window off the screen and up it. Where the laptop sits. Position is the screen's center, in fractions of the stage from its center. */
+type Pose = { x: number; y: number; width: number; pitch: number; yaw: number; lid: number; lift: number; rise: number }
+
+/** Scroll position within the story: 0 is the hero, 1 to 3 are the steps. */
+export type StoryPosition = { progress: number; copyBottom: number }
+
+function poseFor(progress: number, width: number, height: number, { copyBottom }: StoryPosition): Pose {
+  const wide = width > 960
+  const heroWidth = Math.min(0.54, 0.8 * height / width)
+  const hero: Pose = wide
+    ? { x: 0, y: 0.5 - copyBottom / height - 0.34 * heroWidth * width / height - 0.035, width: heroWidth, pitch: 0.12, yaw: -0.14, lid: 0.16, lift: 0.6, rise: 0.36 }
+    : { x: 0, y: 0.5 - copyBottom / height - Math.min(0.37 * width / height, 0.3) - 0.025, width: 0.9, pitch: 0.24, yaw: -0.18, lid: 0.22, lift: 0.4, rise: 0.2 }
+  const close = (extra: number): Pose => wide
+    ? { x: 0.2, y: 0.02, width: Math.min(0.62 + extra, (1.22 + extra) * height / width), pitch: 0.06, yaw: -0.2, lid: 0.08, lift: 0.3, rise: 0 }
+    : { x: -0.09, y: 0.2, width: 1.55, pitch: 0.05, yaw: -0.05, lid: 0.06, lift: 0.08, rise: 0 }
+  const blend = (from: Pose, to: Pose, amount: number) =>
+    Object.fromEntries((Object.keys(from) as Array<keyof Pose>).map((key) => [key, THREE.MathUtils.lerp(from[key], to[key], amount)])) as Pose
+  if (progress <= 1) return blend(hero, close(0), THREE.MathUtils.smoothstep(progress, 0.08, 0.92))
+  return blend(close(0), close(0.08), THREE.MathUtils.smoothstep(progress, 1, 3))
+}
+
+type LaptopProps = { step: CaptionStep; story: { readonly current: StoryPosition }; reducedMotion: boolean; onReady: () => void }
+
+function Laptop({ step, story, reducedMotion, onReady }: LaptopProps) {
+  const [ready, setReady] = useState(false)
+  const textures = useScreenTextures(step, reducedMotion, useMemo(() => () => { setReady(true); onReady() }, [onReady]))
+  const shadow = useShadowTexture()
+  const body = useRef<THREE.Group>(null)
+  const lid = useRef<THREE.Group>(null)
+  const captions = useRef<THREE.Mesh>(null)
+  const captionShadow = useRef<THREE.Mesh>(null)
+  const pointer = useRef({ x: 0, y: 0 })
+  const current = useRef<(Pose & { open: number; px: number; py: number }) | null>(null)
+  const { camera, size, invalidate } = useThree()
+  const geometry = useMemo(() => ({
+    base: slab(WIDTH, DEPTH, BASE_HEIGHT, 0.13), well: slab(2.82, 1.1, 0.01, 0.04, 0.003), pad: slab(1.16, 0.74, 0.008, 0.045, 0.003),
+    lid: slab(WIDTH, LID_HEIGHT, 0.055, 0.13), glass: slab(WIDTH - 0.03, LID_HEIGHT - 0.03, 0.012, 0.115, 0.004),
+  }), [])
+  useEffect(() => () => Object.values(geometry).forEach((item) => item.dispose()), [geometry])
+
+  useEffect(() => {
+    if (reducedMotion) return
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return
+      pointer.current = { x: event.clientX / window.innerWidth * 2 - 1, y: event.clientY / window.innerHeight * 2 - 1 }
+      invalidate()
+    }
+    const scroll = () => invalidate()
+    window.addEventListener('pointermove', move, { passive: true })
+    window.addEventListener('scroll', scroll, { passive: true })
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('scroll', scroll) }
+  }, [invalidate, reducedMotion])
+  useEffect(() => { invalidate() }, [invalidate, ready, size])
+
+  useFrame((_, rawDelta) => {
+    if (!body.current || !lid.current || !captions.current || !captionShadow.current || !(camera instanceof THREE.PerspectiveCamera)) return
+    const progress = reducedMotion ? Math.round(Math.min(story.current.progress, 1)) : story.current.progress
+    const goal = { ...poseFor(progress, size.width, size.height, story.current), open: ready ? 1 : 0, px: pointer.current.x, py: pointer.current.y }
+    if (!current.current || reducedMotion) current.current = { ...goal, open: reducedMotion ? goal.open : 0 }
+    const pose = current.current
+    // Frames are drawn on demand, so the first one after a rest can report a long gap.
+    const delta = Math.min(rawDelta, 1 / 30)
+    let moving = false
+    for (const key of Object.keys(goal) as Array<keyof typeof goal>) {
+      const next = THREE.MathUtils.damp(pose[key], goal[key], key === 'open' ? 2.6 : key === 'px' || key === 'py' ? 3.5 : 9, delta)
+      if (Math.abs(goal[key] - next) > 0.0004) moving = true
+      pose[key] = moving || Math.abs(goal[key] - next) > 0.0004 ? next : goal[key]
+    }
+    const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+    const aspect = size.width / size.height
+    const distance = WIDTH / (2 * tangent * aspect * pose.width)
+    const pitch = pose.pitch + pose.py * 0.025
+    // Lid angle from upright; it starts folded forward over the keyboard.
+    const tilt = -pose.lid + (1 - pose.open) * 1.62
+    const center = new THREE.Vector3(0, LID_HEIGHT / 2, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), -pose.lid)
+      .add(new THREE.Vector3(0, BASE_HEIGHT, -DEPTH / 2))
+    body.current.rotation.set(pitch, pose.yaw + pose.px * 0.05, 0)
+    center.applyEuler(body.current.rotation)
+    body.current.position.set(pose.x * 2 * tangent * distance * aspect - center.x, pose.y * 2 * tangent * distance - center.y, -distance - center.z)
+    lid.current.rotation.x = tilt
+    // The caption window leaves the screen once the lid is nearly open.
+    const lift = pose.lift * THREE.MathUtils.smoothstep(pose.open, 0.75, 1)
+    captions.current.position.set(captionPlace.x, captionPlace.y + pose.rise, 0.012 + lift)
+    captionShadow.current.position.set(captionPlace.x + lift * 0.12, captionPlace.y + pose.rise - lift * 0.22, 0.01)
+    if (moving && !reducedMotion) invalidate()
+  })
+
+  return <group ref={body}>
+    <mesh position={[0, -0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[5.4, 3.75, 1]}>
+      <planeGeometry /><meshBasicMaterial map={shadow} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+    <mesh geometry={geometry.base} position={[0, BASE_HEIGHT / 2, 0]} rotation={[-Math.PI / 2, 0, 0]}><meshStandardMaterial color="#c3c5cb" metalness={0.75} roughness={0.42} /></mesh>
+    <mesh geometry={geometry.well} position={[0, BASE_HEIGHT, -0.39]} rotation={[-Math.PI / 2, 0, 0]}><meshStandardMaterial color="#8f9198" metalness={0.6} roughness={0.55} /></mesh>
+    <Keyboard />
+    <mesh geometry={geometry.pad} position={[0, BASE_HEIGHT, 0.66]} rotation={[-Math.PI / 2, 0, 0]}><meshStandardMaterial color="#b3b5bc" metalness={0.65} roughness={0.36} /></mesh>
+    <mesh position={[0, BASE_HEIGHT * 0.8, -DEPTH / 2 + 0.01]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.035, 0.035, WIDTH * 0.8, 20]} /><meshStandardMaterial color="#3a3b41" metalness={0.5} roughness={0.5} /></mesh>
+    <group ref={lid} position={[0, BASE_HEIGHT, -DEPTH / 2]}>
+      <mesh geometry={geometry.lid} position={[0, LID_HEIGHT / 2, -0.03]}><meshStandardMaterial color="#c3c5cb" metalness={0.75} roughness={0.42} /></mesh>
+      <mesh geometry={geometry.glass} position={[0, LID_HEIGHT / 2, 0]}><meshStandardMaterial color="#0b0b0e" roughness={0.35} /></mesh>
+      <mesh position={[0, LID_HEIGHT / 2, 0.0075]}><planeGeometry args={[PANEL_WIDTH, PANEL_HEIGHT]} /><meshBasicMaterial map={textures.call} toneMapped={false} /></mesh>
+      <mesh ref={captionShadow} renderOrder={1} position={[captionPlace.x, captionPlace.y, 0.01]} scale={[CAPTION_WIDTH * 1.72, CAPTION_HEIGHT * 1.72, 1]}>
+        <planeGeometry /><meshBasicMaterial map={shadow} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={captions} renderOrder={2} position={[captionPlace.x, captionPlace.y, 0.012]}>
+        <planeGeometry args={[CAPTION_WIDTH, CAPTION_HEIGHT]} /><meshBasicMaterial map={textures.captions} transparent toneMapped={false} />
+      </mesh>
+    </group>
+  </group>
+}
+
+function Studio({ onContextLost }: { onContextLost: () => void }) {
+  const { gl, scene, invalidate } = useThree()
+  useEffect(() => {
+    const generator = new THREE.PMREMGenerator(gl)
+    const room = new RoomEnvironment()
+    const target = generator.fromScene(room, 0.04)
+    scene.environment = target.texture
+    scene.environmentIntensity = 0.75
+    invalidate()
+    return () => { scene.environment = null; target.dispose(); generator.dispose(); room.dispose() }
+  }, [gl, invalidate, scene])
   useEffect(() => {
     const lost = (event: Event) => { event.preventDefault(); onContextLost() }
     gl.domElement.addEventListener('webglcontextlost', lost)
@@ -318,20 +275,11 @@ function ContextLossFallback({ onContextLost }: { onContextLost: () => void }) {
   return null
 }
 
-export function Scene(props: SceneProps) {
-  return <Canvas className="site-canvas" frameloop={props.renderActive ? (props.reducedMotion ? 'demand' : 'always') : 'never'} dpr={[1, window.innerWidth < 700 ? 1.2 : 1.5]} camera={{ fov: 44, near: 0.05, far: 80, position: [2, 0, 13.5] }}
-    gl={{ alpha: false, antialias: false, powerPreference: 'high-performance' }}>
-    <color attach="background" args={['#08070d']} />
-    <ambientLight intensity={1.2} />
-    <pointLight position={[3, 3, 5]} intensity={20} color="#aa7aff" />
-    <ParticleField stages={props.stages} reducedMotion={props.reducedMotion} heroVisual={props.heroVisual} />
-    <SignalWaves scroll={props.scroll} stages={props.stages} reducedMotion={props.reducedMotion} />
-    <Globe stages={props.stages} pointer={props.pointer} globeRotation={props.globeRotation} reducedMotion={props.reducedMotion} />
-    <ProductModel stages={props.stages} activeProduct={props.activeProduct} pointer={props.pointer} reducedMotion={props.reducedMotion} />
-    <CameraRig scroll={props.scroll} pointer={props.pointer} reducedMotion={props.reducedMotion} />
-    <SceneRefresh reducedMotion={props.reducedMotion} />
-    <ContextLossFallback onContextLost={props.onContextLost} />
-    <AdaptiveDpr />
-    <Bloom />
+/** Draws only when something moves, so a resting page uses no GPU time. */
+export function LaptopCanvas({ renderActive, onContextLost, ...laptop }: LaptopProps & { renderActive: boolean; onContextLost: () => void }) {
+  return <Canvas className="lp-canvas" dpr={[1, 2]} camera={{ fov: 26, near: 0.1, far: 80, position: [0, 0, 0] }} frameloop={renderActive ? 'demand' : 'never'} gl={{ alpha: true, antialias: true }}>
+    <directionalLight position={[-3, 6, 4]} intensity={1.6} />
+    <Laptop {...laptop} />
+    <Studio onContextLost={onContextLost} />
   </Canvas>
 }

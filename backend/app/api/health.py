@@ -1,16 +1,12 @@
 """Health-check route."""
 
 from typing import Literal
-import asyncio
-
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.session import get_db_session
+from app.db.readiness import DatabaseNotReady, DatabaseReadiness
 
 
 router = APIRouter(tags=["health"])
@@ -30,13 +26,14 @@ def get_health() -> HealthResponse:
 
 
 @router.get("/health/db", response_model=HealthResponse)
-async def get_database_health(request: Request, session: AsyncSession = Depends(get_db_session)) -> HealthResponse:
+async def get_database_health(request: Request) -> HealthResponse:
     """Check database connectivity without exposing connection details."""
 
+    readiness: DatabaseReadiness = request.app.state.database_readiness
     try:
-        await asyncio.wait_for(session.execute(text("SELECT 1")), timeout=request.app.state.settings.health_check_timeout_seconds)
-    except Exception as exc:
-        logger.warning("Database health check failed (%s)", type(exc).__name__)
+        await readiness.check(request.app.state.settings.health_check_timeout_seconds)
+    except DatabaseNotReady as exc:
+        logger.warning("Database health check failed (%s)", exc.category)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database unavailable",
@@ -45,7 +42,7 @@ async def get_database_health(request: Request, session: AsyncSession = Depends(
 
 
 @router.get("/health/ready", response_model=HealthResponse)
-async def get_readiness(request: Request, session: AsyncSession = Depends(get_db_session)) -> HealthResponse:
-    """Ready only when the required local PostgreSQL dependency responds."""
+async def get_readiness(request: Request) -> HealthResponse:
+    """Ready only when the required PostgreSQL dependency responds."""
 
-    return await get_database_health(request, session)
+    return await get_database_health(request)

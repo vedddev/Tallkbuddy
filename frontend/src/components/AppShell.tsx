@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Globe2, LogOut, Menu, Moon, PanelLeftClose, 
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useTheme } from '../contexts/ThemeContext'
-import { Dropdown } from './ui/Controls'
+import { Avatar } from './Avatar'
 import { Logo } from './Logo'
 import { currentPage, isActive, navigationSections } from './navigation/items'
 import { CommandPalette } from './navigation/CommandPalette'
@@ -21,7 +21,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [logoutError, setLogoutError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const { user, logout } = useAuth()
-  const { theme, preference, setTheme } = useTheme()
+  const { theme, toggle } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
   const drawerRef = useRef<HTMLElement>(null)
@@ -120,40 +120,35 @@ export function AppShell({ children }: { children: ReactNode }) {
     finally { setSigningOut(false) }
   }
 
-  return <div className="min-h-screen overflow-x-clip bg-canvas text-foreground">
-    <div className={`lg:grid lg:min-h-screen ${collapsed ? 'lg:grid-cols-[68px_minmax(0,1fr)]' : 'lg:grid-cols-[228px_minmax(0,1fr)]'} transition-[grid-template-columns] duration-200`}>
+  return <div className="workspace min-h-screen overflow-x-clip text-foreground">
+    <div className={`lg:grid lg:min-h-screen ${collapsed ? 'lg:grid-cols-[88px_minmax(0,1fr)]' : 'lg:grid-cols-[264px_minmax(0,1fr)]'} transition-[grid-template-columns] duration-200`}>
       <aside ref={drawerRef} role={drawerOpen ? 'dialog' : undefined} aria-label={drawerOpen ? 'Navigation drawer' : undefined} aria-modal={drawerOpen ? true : undefined} onKeyDown={trapDrawerFocus}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[min(84vw,280px)] min-w-0 flex-col overflow-y-auto bg-sidebar transition-[transform,width,visibility] duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 lg:visible ${drawerOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
+        className={`fixed inset-y-0 left-0 z-40 flex w-[min(84vw,280px)] min-w-0 flex-col overflow-y-auto bg-sidebar transition-[transform,width,visibility] duration-200 lg:sticky lg:top-3 lg:m-3 lg:mr-0 lg:h-[calc(100vh-1.5rem)] lg:w-auto lg:rounded-2xl lg:border lg:border-line lg:translate-x-0 lg:visible ${drawerOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
         <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-4">
           <Logo to="/dashboard" compact={collapsed && !drawerOpen} />
           <button ref={drawerCloseRef} type="button" className="icon-btn lg:hidden" onClick={() => { setDrawerOpen(false); menuTriggerRef.current?.focus() }} aria-label="Close navigation"><X size={18} /></button>
           {!collapsed && <button type="button" className="icon-btn hidden lg:inline-grid" onClick={() => setCollapsed(true)} aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><PanelLeftClose size={18} /></button>}
         </div>
-        <nav className="flex-1 px-2 py-5" aria-label="Primary navigation">
+        <nav className="flex-1 px-3 py-3" aria-label="Primary navigation">
           {collapsed && <button type="button" className="icon-btn mb-4 hidden w-full lg:inline-grid" onClick={() => setCollapsed(false)} aria-label="Expand sidebar" aria-expanded="false" title="Expand sidebar"><ChevronRight size={18} /></button>}
           {navigationSections.map((section) => <div key={section.label} className="mb-4">
-            <p className={`px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.15em] text-muted ${collapsed && !drawerOpen ? 'lg:sr-only' : ''}`}>{section.label}</p>
+            <p className={`px-3 pb-1.5 text-xs font-semibold text-foreground ${collapsed && !drawerOpen ? 'lg:sr-only' : ''}`}>{section.label}</p>
             <ul className="space-y-1">{section.items.map(({ to, label, icon: Icon }) => {
               const destination = to
               const active = isActive(destination, location.pathname, location.hash)
-              return <li key={to}><Link to={destination} aria-current={active ? 'page' : undefined} title={collapsed ? label : undefined} onClick={() => setDrawerOpen(false)} className={`flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors duration-150 ${active ? 'bg-raised text-accent' : 'text-muted hover:bg-raised hover:text-foreground'}`}><Icon size={17} className="shrink-0" aria-hidden="true" /><span className={collapsed && !drawerOpen ? 'lg:sr-only' : ''}>{label}</span></Link></li>
+              return <li key={to}><Link to={destination} aria-current={active ? 'page' : undefined} title={collapsed ? label : undefined} onClick={() => setDrawerOpen(false)} className={`flex h-10 items-center gap-3 rounded-full px-3 text-sm font-medium transition-colors duration-150 ${active ? 'bg-foreground text-canvas' : 'text-muted hover:bg-raised hover:text-foreground'}`}><Icon size={17} className="shrink-0" aria-hidden="true" /><span className={collapsed && !drawerOpen ? 'lg:sr-only' : ''}>{label}</span></Link></li>
             })}
-              {section.label === 'Account' && <li><button type="button" onClick={() => void handleLogout()} disabled={signingOut} title={collapsed ? 'Sign out' : undefined} className="flex h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-medium text-muted transition-colors duration-150 hover:bg-raised hover:text-foreground"><LogOut size={17} className="shrink-0" aria-hidden="true" /><span className={collapsed && !drawerOpen ? 'lg:sr-only' : ''}>Sign out</span></button></li>}
+              {section.label === 'Account' && <li><button type="button" onClick={() => void handleLogout()} disabled={signingOut} title={collapsed ? 'Sign out' : undefined} className="flex h-10 w-full items-center gap-3 rounded-full px-3 text-left text-sm font-medium text-muted transition-colors duration-150 hover:bg-raised hover:text-foreground"><LogOut size={17} className="shrink-0" aria-hidden="true" /><span className={collapsed && !drawerOpen ? 'lg:sr-only' : ''}>Sign out</span></button></li>}
             </ul>
           </div>)}
         </nav>
-        <div className="p-3"><div className="flex items-center gap-2 rounded-md bg-raised px-2 py-2"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-sidebar text-xs font-semibold text-accent" aria-hidden="true">{user?.name.slice(0, 2).toUpperCase()}</span><div className={`min-w-0 ${collapsed && !drawerOpen ? 'lg:sr-only' : ''}`}><p className="truncate text-xs font-semibold">{user?.name}</p><p className="truncate text-[11px] text-muted">{user?.email}</p></div></div></div>
       </aside>
       {drawerOpen && <button type="button" className="fixed inset-0 z-30 bg-black/65 lg:hidden" aria-label="Close navigation drawer" onClick={() => { setDrawerOpen(false); menuTriggerRef.current?.focus() }} />}
       <div className="min-w-0">
-        <header className="flex h-16 min-w-0 items-center justify-between gap-3 bg-sidebar px-4 md:px-6 lg:px-8">
+        <header className="topbar relative z-20 mx-3 mt-3 flex h-14 min-w-0 items-center justify-between gap-3 rounded-full px-3 sm:pl-5 lg:mx-8">
           <div className="flex min-w-0 flex-1 items-center gap-2"><button ref={menuTriggerRef} type="button" className="icon-btn lg:hidden" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><Menu size={19} /></button><span className="hidden text-xs text-muted sm:inline">TalkBuddy</span><ChevronRight size={14} className="hidden text-muted sm:inline" aria-hidden="true" />{page.parent && <><span className="hidden text-xs text-muted sm:inline">{page.parent}</span><ChevronRight size={14} className="hidden text-muted sm:inline" aria-hidden="true" /></>}<span className="truncate text-sm font-semibold">{page.title}</span></div>
-          <div className="flex shrink-0 items-center gap-1"><button type="button" className="flex h-9 w-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-surface text-muted transition-colors duration-150 hover:bg-raised hover:text-foreground md:w-[240px] md:justify-start md:px-3" onClick={() => setPaletteOpen(true)} aria-label="Open command palette" title={`Search pages (${searchShortcut})`} aria-keyshortcuts="Control+K Meta+K"><Search size={17} className="shrink-0" aria-hidden="true" /><span className="hidden min-w-0 flex-1 truncate text-left text-xs md:block">Search anything...</span><kbd className="hidden h-5 shrink-0 items-center rounded border border-line bg-raised px-1.5 text-[10px] leading-none text-muted md:inline-flex" aria-hidden="true">{searchShortcut}</kbd></button><Dropdown label={`Theme: ${preference}`} triggerContent={theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />} items={[
-            { label: 'Dark theme', onSelect: () => setTheme('dark') },
-            { label: 'Light theme', onSelect: () => setTheme('light') },
-            { label: 'System theme', onSelect: () => setTheme('system') },
-          ]} />
-            <div ref={profileRef} className="relative"><button type="button" className="flex h-9 items-center gap-2 rounded-md px-1.5 text-sm transition-colors duration-150 hover:bg-raised" aria-label="User profile" aria-expanded={profileOpen} aria-haspopup="true" onClick={() => setProfileOpen((value) => !value)}><span className="grid h-7 w-7 place-items-center rounded-md bg-raised text-[11px] font-semibold text-accent">{user?.name.slice(0, 2).toUpperCase()}</span><span className="hidden max-w-28 truncate text-xs font-medium sm:inline">{user?.name}</span><ChevronDown size={14} className="text-muted" aria-hidden="true" /></button>
+          <div className="flex shrink-0 items-center gap-1.5"><button type="button" className="liquid-search flex h-9 w-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full text-foreground md:w-[240px] md:justify-start md:px-3.5 lg:w-[300px]" onClick={() => setPaletteOpen(true)} aria-label="Open command palette" title={`Search pages (${searchShortcut})`} aria-keyshortcuts="Control+K Meta+K"><Search size={17} className="shrink-0" aria-hidden="true" /><span className="hidden min-w-0 flex-1 truncate text-left text-xs md:block">Search anything...</span><kbd className="hidden h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold leading-none md:inline-flex" aria-hidden="true">{searchShortcut}</kbd></button><button type="button" className="icon-btn" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}><span key={theme} className="theme-icon">{theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}</span></button>
+            <div ref={profileRef} className="relative"><button type="button" className="flex h-9 items-center gap-2 rounded-full px-1.5 text-sm transition-colors duration-150 hover:bg-raised" aria-label="User profile" aria-expanded={profileOpen} aria-haspopup="true" onClick={() => setProfileOpen((value) => !value)}><Avatar className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-raised text-[11px] font-semibold text-accent" /><span className="hidden max-w-28 truncate text-xs font-medium sm:inline">{user?.name}</span><ChevronDown size={14} className="text-muted" aria-hidden="true" /></button>
               {profileOpen && <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-lg border border-line bg-surface p-1.5 shadow-xl"><div className="border-b border-line px-2.5 py-2"><p className="truncate text-xs font-semibold">{user?.name}</p><p className="truncate text-xs text-muted">{user?.email}</p></div><Link to="/profile" onClick={() => setProfileOpen(false)} className="mt-1 flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-foreground hover:bg-raised"><UserRound size={15} />Profile</Link><Link to="/" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-foreground hover:bg-raised"><Globe2 size={15} />Public site</Link><button type="button" disabled={signingOut} onClick={() => void handleLogout()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-foreground hover:bg-raised"><LogOut size={15} />Sign out</button></div>}
             </div>
           </div>

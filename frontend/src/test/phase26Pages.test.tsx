@@ -23,7 +23,7 @@ it.each([
   ['/meeting-intelligence', 'Meeting Intelligence'],
   ['/glossary', 'Personal Glossary'],
   ['/diagnostics', 'Session diagnostics'],
-  ['/profile', 'Your profile'],
+  ['/profile', 'Taylor'],
   ['/help', 'How can we help?'],
   ['/history', 'Saved sessions'],
 ])('opens protected feature route %s', async (route, title) => {

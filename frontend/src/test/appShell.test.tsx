@@ -73,11 +73,12 @@ describe('application shell', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
   })
 
-  it('toggles theme and signs out through the profile menu', async () => {
+  it('switches theme in one click and signs out through the profile menu', async () => {
     renderShell()
-    fireEvent.click(screen.getByRole('button', { name: 'Theme: dark' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Light theme' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }))
     expect(localStorage.getItem('talkbuddy-theme')).toBe('light')
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+    expect(localStorage.getItem('talkbuddy-theme')).toBe('dark')
     fireEvent.click(screen.getByRole('button', { name: 'User profile' }))
     expect(screen.getByText('taylor@example.com', { selector: 'div.absolute p' })).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[1])
