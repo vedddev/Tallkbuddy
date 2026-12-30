@@ -102,7 +102,7 @@ export function MeetingIntelligencePage() {
   }
   const current = selected ?? transcript
   return <div className="min-w-0 space-y-5">
-    <PageHeading eyebrow="AI WORKSPACE" title="Meeting Intelligence" description="Turn finalized meeting captions into a grounded summary, action items, or answers." />
+    <PageHeading title="Meeting Intelligence" description="Turn finalized meeting captions into a grounded summary, action items, or answers." />
     <p className="rounded-lg bg-raised px-4 py-3 text-xs leading-5 text-muted">Each summary or Q&A request uses provider capacity and may consume quota. Long transcripts can require multiple provider calls; coverage is shown in the report. AI-generated claims should be checked against their phrase references.</p>
     <section className="min-w-0 space-y-3 rounded-xl bg-raised p-4 sm:p-5" aria-label="Transcript source">
       <h2 className="text-sm font-semibold">Transcript source</h2>

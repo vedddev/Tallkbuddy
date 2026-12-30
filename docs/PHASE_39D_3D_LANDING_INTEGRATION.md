@@ -174,3 +174,11 @@ Local checks: 244 frontend tests, TypeScript and the production build passed. Th
 - **Reference:** the Dribbble search suggested for the dark theme returned an empty page to automated access, so no design from it was viewed or copied.
 
 `npm run test:auth-browser` checks both pages in both themes with made-up API answers. It needs the dev server on port 5173.
+
+## 39D.9 Signed-in pages
+
+The workspace now shares the public pages' font, colours, rounded shapes and light/dark tokens (`src/styles.css`). The menu and header float over the sign-in gradient, and small all-caps labels are gone. No API or behaviour changed.
+
+- `node scripts/workspace-preview.mjs` serves the app with made-up data on port 5174.
+- `node scripts/workspace-browser-check.mjs light` (or `dark`) checks 13 pages at five widths. Set `BROWSER_SITE` to check another local server.
+- Buttons are the black pill used on the public pages (light in dark mode) with an outlined second button, chosen over violet, gradient and rounded versions.

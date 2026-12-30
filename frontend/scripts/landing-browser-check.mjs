@@ -198,7 +198,7 @@ try {
   authenticated = true
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/dashboard' })
   assert(await waitFor(`location.pathname === '/dashboard' && !!document.querySelector('main')`), 'authenticated dashboard direct URL loads')
-  assert(await evaluate(`!performance.getEntriesByType('resource').some(item => item.name.includes('/src/pages/immersive/') || item.name.includes('/deps/three'))`), 'authenticated dashboard does not load 3D modules')
+  assert(await evaluate(`!performance.getEntriesByType('resource').some(item => item.name.includes('/src/pages/immersive/Scene') || item.name.includes('/deps/three'))`), 'authenticated dashboard does not load 3D modules')
   assert(errors.length === 0, `no uncaught browser exceptions (${errors.join('; ')})`)
 } finally {
   socket?.close()

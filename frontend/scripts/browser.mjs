@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-export const site = 'http://127.0.0.1:5173'
+export const site = process.env.BROWSER_SITE ?? 'http://127.0.0.1:5173'
 
 /** `respond` answers every /api/ request, so no backend or account is used. */
 export async function withBrowser({ name, port, respond }, run) {
@@ -62,7 +62,7 @@ export async function withBrowser({ name, port, respond }, run) {
     const resize = width => command('Emulation.setDeviceMetricsOverride', { width, height: width < 760 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 760 })
     const open = async (path, heading) => {
       await command('Page.navigate', { url: site + path })
-      if (!await waitFor(`location.pathname + location.hash === '${path}' && document.querySelector('h1')?.textContent === '${heading}'`, 40000)) throw new Error(`FAIL ${path} did not load. ${errors.join('; ')}`)
+      if (!await waitFor(`location.pathname + location.hash === '${path}' && ${heading ? `document.querySelector('h1')?.textContent === '${heading}'` : "!!document.querySelector('h1')"}`, 40000)) throw new Error(`FAIL ${path} did not load. ${errors.join('; ')}`)
       await evaluate('document.fonts.ready.then(() => true)')
     }
     const type = text => command('Input.insertText', { text })
@@ -79,8 +79,8 @@ export async function withBrowser({ name, port, respond }, run) {
     /** Sideways overflow, clipped text, or a heading under the floating header. */
     const layoutFaults = root => evaluate(`[
       ...(document.documentElement.scrollWidth > innerWidth + 1 ? ['sideways scroll'] : []),
-      ...(document.querySelector('h1').getBoundingClientRect().top < document.querySelector('.lp-nav').getBoundingClientRect().bottom ? ['heading covered'] : []),
-      ...[...document.querySelectorAll('${root} :is(h1, h2, h3, p, a, li, summary, button, input, label)')].filter(node => { const box = node.getBoundingClientRect(); return box.width && !node.closest('.lp-skip') && (box.left < -1 || box.right > innerWidth + 1) }).map(node => node.textContent.slice(0, 40))]`)
+      ...(document.querySelector('h1').getBoundingClientRect().top < (document.querySelector('.lp-nav') ?? document.querySelector('header')).getBoundingClientRect().bottom ? ['heading covered'] : []),
+      ...[...document.querySelectorAll('${root} :is(h1, h2, h3, p, a, li, summary, button, input, label)')].filter(node => { const box = node.getBoundingClientRect(); return box.width && !node.closest('.lp-skip, .overflow-x-auto') && (box.left < -1 || box.right > innerWidth + 1) }).map(node => node.textContent.slice(0, 40))]`)
     await command('Runtime.enable')
     await command('Page.enable')
     await command('Fetch.enable', { patterns: [{ urlPattern: `${site}/api/*` }] })

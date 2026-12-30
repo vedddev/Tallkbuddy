@@ -1,18 +1,19 @@
 // Checks sign in and register in both themes. All API answers are made up here; no real account is used.
 import { withBrowser } from './browser.mjs'
+import { mockApi } from './workspace-mock.mjs'
 
 const user = { id: 'browser-check-user', name: 'Browser Check', email: 'browser-check@example.invalid', is_active: true, email_verified: false, created_at: '2026-01-01T00:00:00Z' }
 const sent = []
 let signedIn = false
-function respond({ url, method, postData }) {
-  const { pathname } = new URL(url)
+function respond(request) {
+  const { url, method, postData } = request, { pathname } = new URL(url)
   if (method === 'POST') sent.push({ pathname, ...JSON.parse(postData) })
   if (pathname === '/api/auth/register') return { status: 201, body: user }
   if (pathname === '/api/auth/login') {
     signedIn = sent.at(-1).password === 'the-right-password'
     return signedIn ? { status: 200, body: user } : { status: 401, body: { detail: 'Incorrect email or password.' } }
   }
-  return signedIn ? { status: 200, body: pathname === '/api/auth/me' ? user : {} } : { status: 401, body: { detail: 'Not authenticated' } }
+  return signedIn ? mockApi(request) : { status: 401, body: { detail: 'Not authenticated' } }
 }
 
 await withBrowser({ name: 'auth', port: 9233, respond }, async ({ evaluate, waitFor, assert, capture, resize, open, type, press, faintText, layoutFaults }) => {
