@@ -50,7 +50,7 @@ export function CommandPalette({ open, onClose, onNavigate }: { open: boolean; o
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
     }
   }
-  return <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); close() }} onKeyDown={keyDown} aria-label="Command palette" className="dialog-enter command-palette w-[min(92vw,560px)] rounded-2xl border border-line bg-surface p-0 text-foreground shadow-2xl backdrop:bg-black/65">
+  return <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); close() }} onKeyDown={keyDown} aria-label="Command palette" className="dialog-enter command-palette liquid-panel w-[min(92vw,560px)] p-0 text-foreground">
     <div className="flex items-center gap-3 border-b border-line px-4"><Search size={18} aria-hidden="true" className="text-muted" /><input ref={input} value={query} onChange={(event) => { setQuery(event.target.value); setSelected(0) }} role="combobox" aria-label="Search commands" aria-autocomplete="list" aria-expanded="true" aria-controls={listId} aria-activedescendant={matches[selected] ? `${listId}-${selected}` : undefined} placeholder="Search pages and features" className="h-14 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted" /><button type="button" className="icon-btn" onClick={close} aria-label="Close command palette"><X size={17} /></button></div>
     <div id={listId} role="listbox" aria-label="Navigation commands" className="max-h-[min(60vh,430px)] overflow-y-auto p-2">
       {matches.length ? navigationSections.map((section) => {

@@ -33,6 +33,11 @@
     --color-warning: #7d4a00;
     --color-warning-surface: #fff1df;
     --glow-sky: #cfe0ff;
+    --topbar: rgb(255 255 255 / .6);
+    --liquid: linear-gradient(rgb(255 255 255 / .3), rgb(255 255 255 / .08) 50%, rgb(255 255 255 / .5));
+    --liquid-panel: rgb(255 255 255 / .8);
+    --liquid-pick: rgb(106 61 240 / .1);
+    --liquid-rim: inset 0 1.5px 1px #fff, inset 0 -1.5px 1px rgb(255 255 255 / .9), inset 0 0 0 1px rgb(19 17 31 / .12), inset .5rem 0 .7rem -.45rem rgb(90 162 247 / .75), inset -.5rem 0 .7rem -.45rem rgb(245 143 148 / .7), inset 0 .35rem .5rem -.3rem rgb(19 17 31 / .16);
     --glow-lilac: #e2d5ff;
     --glow-peach: #ffdfcc;
     --radius-control: 1rem;
@@ -79,6 +84,11 @@
     --color-warning: #ffcf8f;
     --color-warning-surface: #3d2c1a;
     --glow-sky: #1d3158;
+    --topbar: rgb(29 26 43 / .55);
+    --liquid: linear-gradient(rgb(255 255 255 / .04), rgb(255 255 255 / .02) 50%, rgb(255 255 255 / .16));
+    --liquid-panel: rgb(29 26 43 / .8);
+    --liquid-pick: rgb(183 156 255 / .16);
+    --liquid-rim: inset 0 1.5px 1px rgb(255 255 255 / .4), inset 0 -1px 1px rgb(255 255 255 / .22), inset 0 0 0 1px rgb(255 255 255 / .14), inset .5rem 0 .7rem -.45rem rgb(90 162 247 / .7), inset -.5rem 0 .7rem -.45rem rgb(245 143 148 / .6);
     --glow-lilac: #35245f;
     --glow-peach: #4b2b2a;
     --glass: linear-gradient(#08070d, #1a1822 40%, #35323f);
@@ -125,6 +135,18 @@
   :is(.btn-primary, .lp-button):hover:not(:disabled)::before { transform: translateX(-14%) scale(1.2); }
   :is(.btn-secondary, .lp-button-plain):hover:not(:disabled) { box-shadow: var(--glass-rim), var(--glass-shadow); }
   :is(.btn-primary, .btn-secondary, .lp-button):active:not(:disabled) { transform: scale(.985); }
+  /* Liquid glass: see-through, with light and a little colour bending at the rim. */
+  .topbar { background: var(--topbar); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), var(--shadow-card); }
+  .liquid-search { position: relative; isolation: isolate; overflow: hidden; background: var(--liquid); box-shadow: var(--liquid-rim), var(--glass-shadow-soft); transition: box-shadow var(--motion-standard) ease, transform var(--motion-fast) ease; }
+  .liquid-search::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .55) 48%, transparent 62%); opacity: 0; transform: translateX(-70%); }
+  .liquid-search:hover { box-shadow: var(--liquid-rim), var(--glass-shadow); }
+  .liquid-search:hover::before { opacity: 1; transform: translateX(80%); transition: transform .7s ease-out; }
+  .dark .liquid-search::before { background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .16) 48%, transparent 62%); }
+  .liquid-search:active { transform: scale(.985); }
+  .liquid-search kbd { background: color-mix(in srgb, var(--color-text) 8%, transparent); font-family: inherit; }
+  .liquid-panel { overflow: hidden; border: 0; border-radius: 1.75rem; background: var(--liquid-panel); backdrop-filter: blur(22px) saturate(1.7); box-shadow: var(--liquid-rim), var(--shadow-popover); }
+  .liquid-panel::backdrop { background: rgb(19 17 31 / .28); }
+  .theme-icon { display: grid; animation: theme-icon .3s ease-out; }
   .icon-btn { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors duration-150; color: var(--color-muted); }
   .icon-btn:hover:not(:disabled) { color: var(--color-text); background: var(--color-surface-raised); }
   .tb-loader { display: grid; min-height: 240px; place-items: center; background: transparent; }
@@ -154,12 +176,13 @@
   .dialog-enter[open] { animation: dialog-enter var(--motion-standard) ease-out both; }
   .command-palette[open] { animation: dialog-enter var(--motion-standard) ease-out both; }
   .command-option { color: var(--color-text); transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease; }
-  .command-option:hover, .command-option[aria-selected="true"] { background: var(--color-surface-raised); color: var(--color-accent); }
+  .command-option:hover, .command-option[aria-selected="true"] { background: var(--liquid-pick); color: var(--color-accent); }
   details > summary { transition: color var(--motion-fast) ease; }
   details > summary:hover { color: var(--color-accent); }
 }
 
 @keyframes page-enter { from { opacity: .7; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes theme-icon { from { opacity: 0; transform: rotate(-90deg) scale(.6); } }
 @keyframes dialog-enter { from { opacity: .7; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes dropdown-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-4px); } }
 @keyframes wave { 0%, 100% { transform: scaleY(.55); opacity: .55; } 50% { transform: scaleY(1); opacity: 1; } }

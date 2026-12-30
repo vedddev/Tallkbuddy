@@ -43,7 +43,7 @@ await withBrowser({ name: `workspace-${theme}`, port: theme === 'light' ? 9234 :
   assert(await waitFor(`!!document.querySelector('[role=listbox]')`), 'the language list opens')
   await capture('language-list.png')
   await press('Escape', 27)
-  await evaluate(`document.querySelector('header button.h-9').click()`)
+  await evaluate(`document.querySelector('header .liquid-search').click()`)
   assert(await waitFor(`!!document.querySelector('dialog[open]')`), 'search opens')
   const faint = await faintText('dialog[open]')
   assert(!faint.length, `search text is readable ${faint.join('; ')}`)

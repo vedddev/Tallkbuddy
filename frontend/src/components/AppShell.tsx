@@ -3,7 +3,6 @@ import { ChevronDown, ChevronRight, Globe2, LogOut, Menu, Moon, PanelLeftClose, 
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useTheme } from '../contexts/ThemeContext'
-import { Dropdown } from './ui/Controls'
 import { Logo } from './Logo'
 import { currentPage, isActive, navigationSections } from './navigation/items'
 import { CommandPalette } from './navigation/CommandPalette'
@@ -21,7 +20,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [logoutError, setLogoutError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const { user, logout } = useAuth()
-  const { theme, preference, setTheme } = useTheme()
+  const { theme, toggle } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
   const drawerRef = useRef<HTMLElement>(null)
@@ -146,13 +145,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
       {drawerOpen && <button type="button" className="fixed inset-0 z-30 bg-black/65 lg:hidden" aria-label="Close navigation drawer" onClick={() => { setDrawerOpen(false); menuTriggerRef.current?.focus() }} />}
       <div className="min-w-0">
-        <header className="relative z-20 mx-3 mt-3 flex h-14 min-w-0 items-center justify-between gap-3 rounded-full border border-line bg-sidebar px-3 sm:pl-5 lg:mx-8">
+        <header className="topbar relative z-20 mx-3 mt-3 flex h-14 min-w-0 items-center justify-between gap-3 rounded-full px-3 sm:pl-5 lg:mx-8">
           <div className="flex min-w-0 flex-1 items-center gap-2"><button ref={menuTriggerRef} type="button" className="icon-btn lg:hidden" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><Menu size={19} /></button><span className="hidden text-xs text-muted sm:inline">TalkBuddy</span><ChevronRight size={14} className="hidden text-muted sm:inline" aria-hidden="true" />{page.parent && <><span className="hidden text-xs text-muted sm:inline">{page.parent}</span><ChevronRight size={14} className="hidden text-muted sm:inline" aria-hidden="true" /></>}<span className="truncate text-sm font-semibold">{page.title}</span></div>
-          <div className="flex shrink-0 items-center gap-1"><button type="button" className="flex h-9 w-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-raised text-muted transition-colors duration-150 hover:text-foreground md:w-[240px] md:justify-start md:px-3" onClick={() => setPaletteOpen(true)} aria-label="Open command palette" title={`Search pages (${searchShortcut})`} aria-keyshortcuts="Control+K Meta+K"><Search size={17} className="shrink-0" aria-hidden="true" /><span className="hidden min-w-0 flex-1 truncate text-left text-xs md:block">Search anything...</span><kbd className="hidden h-5 shrink-0 items-center rounded-full bg-sidebar px-2 text-[11px] leading-none text-muted md:inline-flex" aria-hidden="true">{searchShortcut}</kbd></button><Dropdown label={`Theme: ${preference}`} triggerContent={theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />} items={[
-            { label: 'Dark theme', onSelect: () => setTheme('dark') },
-            { label: 'Light theme', onSelect: () => setTheme('light') },
-            { label: 'System theme', onSelect: () => setTheme('system') },
-          ]} />
+          <div className="flex shrink-0 items-center gap-1.5"><button type="button" className="liquid-search flex h-9 w-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full text-foreground md:w-[240px] md:justify-start md:px-3.5 lg:w-[300px]" onClick={() => setPaletteOpen(true)} aria-label="Open command palette" title={`Search pages (${searchShortcut})`} aria-keyshortcuts="Control+K Meta+K"><Search size={17} className="shrink-0" aria-hidden="true" /><span className="hidden min-w-0 flex-1 truncate text-left text-xs md:block">Search anything...</span><kbd className="hidden h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold leading-none md:inline-flex" aria-hidden="true">{searchShortcut}</kbd></button><button type="button" className="icon-btn" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}><span key={theme} className="theme-icon">{theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}</span></button>
             <div ref={profileRef} className="relative"><button type="button" className="flex h-9 items-center gap-2 rounded-full px-1.5 text-sm transition-colors duration-150 hover:bg-raised" aria-label="User profile" aria-expanded={profileOpen} aria-haspopup="true" onClick={() => setProfileOpen((value) => !value)}><span className="grid h-7 w-7 place-items-center rounded-full bg-raised text-[11px] font-semibold text-accent">{user?.name.slice(0, 2).toUpperCase()}</span><span className="hidden max-w-28 truncate text-xs font-medium sm:inline">{user?.name}</span><ChevronDown size={14} className="text-muted" aria-hidden="true" /></button>
               {profileOpen && <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-lg border border-line bg-surface p-1.5 shadow-xl"><div className="border-b border-line px-2.5 py-2"><p className="truncate text-xs font-semibold">{user?.name}</p><p className="truncate text-xs text-muted">{user?.email}</p></div><Link to="/profile" onClick={() => setProfileOpen(false)} className="mt-1 flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-foreground hover:bg-raised"><UserRound size={15} />Profile</Link><Link to="/" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-foreground hover:bg-raised"><Globe2 size={15} />Public site</Link><button type="button" disabled={signingOut} onClick={() => void handleLogout()} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-foreground hover:bg-raised"><LogOut size={15} />Sign out</button></div>}
             </div>
