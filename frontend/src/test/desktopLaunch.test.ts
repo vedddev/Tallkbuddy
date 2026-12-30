@@ -10,8 +10,8 @@ it('keeps pairing codes and browser credentials out of the native launch URL', (
 })
 
 it('launches the helper against the direct HTTPS backend for split hosting', () => {
-  const parsed = new URL(desktopLaunchUrl('https://tallkbuddy.onrender.com', 'https://tallkbuddy.vercel.app', true))
-  expect(parsed.searchParams.get('server')).toBe('https://tallkbuddy.onrender.com')
+  const parsed = new URL(desktopLaunchUrl('https://tallkbuddy-1.onrender.com', 'https://tallkbuddy.vercel.app', true))
+  expect(parsed.searchParams.get('server')).toBe('https://tallkbuddy-1.onrender.com')
   expect(parsed.toString()).not.toContain('vercel.app')
 })
 

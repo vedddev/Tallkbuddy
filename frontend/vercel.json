@@ -4,7 +4,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://tallkbuddy.onrender.com/api/:path*"
+      "destination": "https://tallkbuddy-1.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",
