@@ -131,6 +131,18 @@ def test_slow_connection_survives_the_deadline_and_serves_the_next_check(monkeyp
     run(scenario)
 
 
+def test_default_deadline_covers_a_cold_hosted_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first hosted check after a deploy or idle spell needs 3 seconds or more."""
+
+    async def scenario() -> None:
+        fake = use_fake(monkeypatch)
+        async with api_client(monkeypatch) as client:
+            asyncio.get_running_loop().call_later(3.5, fake.reachable.set)
+            assert (await client.get("/api/health/ready")).status_code == 200
+        assert (fake.opened, fake.closed) == (1, 1)
+
+    run(scenario)
+
 def test_success_is_never_reused_after_the_database_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         fake = use_fake(monkeypatch)

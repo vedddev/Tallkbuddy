@@ -13,6 +13,7 @@ Use one HTTPS origin for the React app, `/api`, and `/ws`. `APP_ENV=production` 
 | `HTTP_MAX_BODY_BYTES` | Default 11 MiB; greater than `AI_MAX_AUDIO_BYTES`, and matched by proxy body limits. |
 | `AI_USER_RATE_LIMIT`, `AI_RATE_WINDOW_SECONDS` | Per-user, per-process AI request quota; default 120 final requests per 60 seconds. Interim has a separate half-sized quota. |
 | `DATABASE_CONNECT_TIMEOUT_SECONDS` | Limit for opening one database connection. Default 15, range 1–60. |
+| `HEALTH_CHECK_TIMEOUT_SECONDS` | Longest wait for the database before `/api/health/ready` returns 503. Default 10, range 0.1 to 30. Keep it well above the time a cold connection takes. |
 | `DATABASE_POOL_SIZE`, `DATABASE_MAX_OVERFLOW`, `DATABASE_POOL_TIMEOUT_SECONDS` | Size for one backend worker and database capacity. |
 | `WS_MAX_AUDIO_BYTES`, `WS_IDLE_TIMEOUT_SECONDS`, `WS_PROCESSING_TIMEOUT_SECONDS` | Align with Uvicorn frame cap and proxy read timeout. |
 | `DIAGNOSTICS_SYSTEM_ENABLED` | Must be `false` in production. |

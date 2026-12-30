@@ -31,7 +31,8 @@ class Settings(BaseSettings):
     diagnostics_system_enabled: bool = False
     diagnostics_sample_window_seconds: int = Field(default=300, ge=10, le=3600)
     diagnostics_max_samples: int = Field(default=100, ge=1, le=1000)
-    health_check_timeout_seconds: float = Field(default=3.0, ge=0.1, le=30.0)
+    # A cold connection to the hosted database takes about 3 seconds when healthy.
+    health_check_timeout_seconds: float = Field(default=10.0, ge=0.1, le=30.0)
     http_max_body_bytes: int = Field(default=11 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
     cors_origins: list[str] = Field(default_factory=list)
     public_origin: str | None = None
