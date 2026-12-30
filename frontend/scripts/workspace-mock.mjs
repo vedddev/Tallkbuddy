@@ -9,6 +9,7 @@ const messages = [['Der Liefertermin ist jetzt der 14. März.', 'The delivery da
 const terms = [['Lager', 'warehouse', 'de', 'en'], ['Bracket L2', 'Bracket L2', null, null]]
   .map(([source_term, preferred_translation, source_language, target_language], index) => ({ id: `term-${index}`, source_term, preferred_translation, source_language, target_language, case_sensitive: false, created_at: at(0), updated_at: at(0) }))
 let picture = null
+let groqKey = null
 const page = items => ({ total: items.length, limit: 50, offset: 0, items })
 
 export function mockApi({ url, method, postData }) {
@@ -17,6 +18,15 @@ export function mockApi({ url, method, postData }) {
   if (pathname === '/api/health') return ok({ status: 'ok' })
   if (pathname === '/api/auth/me' || pathname === '/api/auth/login') return ok(user)
   if (pathname === '/api/auth/logout') return ok({ message: 'Signed out' })
+  if (pathname === '/api/profile/groq-key') {
+    if (method === 'PUT') {
+      const key = JSON.parse(postData).api_key
+      if (!key.startsWith('gsk_')) return { status: 422, body: { detail: "This doesn't look like a Groq key. Groq keys start with gsk_." } }
+      groqKey = key.slice(-4)
+    }
+    if (method === 'DELETE') groqKey = null
+    return ok({ available: true, last4: groqKey })
+  }
   if (pathname === '/api/profile/picture') {
     if (method === 'PUT') picture = JSON.parse(postData).image
     if (method === 'DELETE') picture = null

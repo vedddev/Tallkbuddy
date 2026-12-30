@@ -313,7 +313,7 @@ export function MeetingInterpreter({ preferences, microphoneActive, onActiveChan
           setInterim(null)
           setProcessingErrors((count) => count + 1)
           recordError(['session_invalid', 'session_check_failed'].includes(message.code) ? 'authentication' :
-            ['provider_timeout', 'processing_timeout', 'provider_unavailable', 'provider_error'].includes(message.code) ? 'provider' : 'audio')
+            ['provider_timeout', 'processing_timeout', 'provider_unavailable', 'provider_error', 'user_key_failed'].includes(message.code) ? 'provider' : 'audio')
           setError(socketErrorMessage(message, mode))
           if (timing?.capture?.phraseId) {
             finalizedPhraseIdsRef.current.add(timing.capture.phraseId)

@@ -10,14 +10,20 @@ from time import perf_counter
 from collections.abc import AsyncIterator
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 from groq import APIConnectionError, APIError, APITimeoutError, AsyncGroq, RateLimitError
+from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
 
 from app.ai.languages import LANGUAGE_NAMES, normalize_detected_language, whisper_language_code
 from app.ai.schemas import TranscriptionResponse, TranslationResponse
+from app.ai.user_keys import UserKeyUnreadable, load_user_key
+from app.auth.dependencies import AuthenticatedSession, require_authenticated_session
 from app.core.config import Settings
 from app.core.observability import OperationalMetrics
+from app.db.session import get_db_session
 
 
 logger = logging.getLogger(__name__)
@@ -79,6 +85,17 @@ class AIProviderFailure(AIServiceError):
     public_detail = "AI service failed"
 
 
+class AIUserKeyError(AIProviderFailure):
+    """The user's own key failed. The shared key is deliberately not used instead."""
+
+    status_code = 400
+
+    def __init__(self, public_detail: str, recoverable: bool = False) -> None:
+        super().__init__(public_detail)
+        self.public_detail = public_detail
+        self.recoverable = recoverable
+
+
 class AINoSpeechError(AIProviderFailure):
     status_code = 422
     public_detail = "No speech detected"
@@ -118,15 +135,27 @@ def _log_provider_error(operation: str, exc: APIError) -> None:
     )
 
 
+def raise_for_user_key(own_key: bool, exc: APIError) -> None:
+    """Tell people when the problem is their own Groq key, which only they can fix."""
+
+    if not own_key:
+        return
+    if isinstance(exc, RateLimitError):
+        raise AIUserKeyError("Your Groq key has reached its limit. Wait a moment or check your Groq account.", True) from None
+    if getattr(exc, "status_code", None) in (401, 403):
+        raise AIUserKeyError("Groq didn't accept your key. Replace or remove it in Settings.") from None
+
+
 class AIService:
     """Small adapter that keeps provider details out of HTTP routes."""
 
     def __init__(self, client: AsyncGroq, settings: Settings, provider_slots: asyncio.Semaphore | None = None,
-                 metrics: OperationalMetrics | None = None) -> None:
+                 metrics: OperationalMetrics | None = None, own_key: bool = False) -> None:
         self.client = client
         self.settings = settings
         self.provider_slots = provider_slots
         self.metrics = metrics
+        self.own_key = own_key
 
     @asynccontextmanager
     async def _provider_slot(self) -> AsyncIterator[None]:
@@ -181,11 +210,13 @@ class AIService:
                 self.metrics.increment("stt_failures")
                 if isinstance(exc, RateLimitError):
                     self.metrics.increment("provider_rate_limited")
+            raise_for_user_key(self.own_key, exc)
             raise AIProviderUnavailable from None
         except APIError as exc:
             _log_provider_error("transcription", exc)
             if self.metrics is not None:
                 self.metrics.increment("stt_failures")
+            raise_for_user_key(self.own_key, exc)
             raise AIProviderFailure from None
         finally:
             if self.metrics is not None:
@@ -257,11 +288,13 @@ class AIService:
                 self.metrics.increment("translation_failures")
                 if isinstance(exc, RateLimitError):
                     self.metrics.increment("provider_rate_limited")
+            raise_for_user_key(self.own_key, exc)
             raise AIProviderUnavailable from None
         except APIError as exc:
             _log_provider_error("translation", exc)
             if self.metrics is not None:
                 self.metrics.increment("translation_failures")
+            raise_for_user_key(self.own_key, exc)
             raise AIProviderFailure from None
         finally:
             if self.metrics is not None:
@@ -301,11 +334,11 @@ class AIService:
 
 @asynccontextmanager
 async def ai_service_context(
-    settings: Settings, provider_slots: asyncio.Semaphore | None = None
+    settings: Settings, provider_slots: asyncio.Semaphore | None = None, user_key: str | None = None
 ) -> AsyncIterator[AIService]:
     """Create and close a Groq client for one HTTP request or WS session."""
 
-    key = settings.groq_api_key.get_secret_value() if settings.groq_api_key else ""
+    key = user_key or (settings.groq_api_key.get_secret_value() if settings.groq_api_key else "")
     if not key or key == "replace-with-your-groq-api-key":
         raise AIProviderUnavailable("GROQ_API_KEY is not configured")
     client = AsyncGroq(
@@ -314,16 +347,28 @@ async def ai_service_context(
         max_retries=settings.groq_max_retries,
     )
     try:
-        yield AIService(client, settings, provider_slots)
+        yield AIService(client, settings, provider_slots, own_key=user_key is not None)
     finally:
         await client.close()
 
 
-async def get_ai_service(connection: HTTPConnection) -> AsyncIterator[AIService]:
+async def user_key_or_error(db: AsyncSession, user_id: UUID, settings: Settings) -> str | None:
+    try:
+        return await load_user_key(db, user_id, settings)
+    except UserKeyUnreadable:
+        raise AIUserKeyError("Your saved Groq key can't be read. Add it again in Settings.") from None
+
+
+async def get_ai_service(
+    connection: HTTPConnection,
+    authenticated: AuthenticatedSession = Depends(require_authenticated_session),
+    db: AsyncSession = Depends(get_db_session),
+) -> AsyncIterator[AIService]:
     """Provide the same service implementation to HTTP and WebSocket routes."""
 
     async with ai_service_context(
-        connection.app.state.settings, connection.app.state.ai_provider_slots
+        connection.app.state.settings, connection.app.state.ai_provider_slots,
+        await user_key_or_error(db, authenticated.user.id, connection.app.state.settings),
     ) as service:
         service.metrics = connection.app.state.metrics
         yield service

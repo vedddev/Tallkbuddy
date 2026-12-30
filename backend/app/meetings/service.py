@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from groq import APIConnectionError, APIError, APITimeoutError, RateLimitError
 from pydantic import ValidationError
 
-from app.ai.service import AIProviderFailure, AIProviderTimeout, AIProviderUnavailable, AIService, _log_provider_error
+from app.ai.service import AIProviderFailure, AIProviderTimeout, AIProviderUnavailable, AIService, _log_provider_error, raise_for_user_key
 from app.core.config import Settings
 from app.glossary.service import GlossaryTerm, matched_guidance
 from app.meetings.schemas import (
@@ -133,9 +133,11 @@ class MeetingIntelligenceService:
             raise AIProviderTimeout from None
         except (APIConnectionError, RateLimitError) as exc:
             _log_provider_error("meeting_intelligence", exc)
+            raise_for_user_key(self.ai.own_key, exc)
             raise AIProviderUnavailable from None
         except APIError as exc:
             _log_provider_error("meeting_intelligence", exc)
+            raise_for_user_key(self.ai.own_key, exc)
             raise AIProviderFailure from None
         if self.ai.metrics is not None:
             usage = getattr(result, "usage", None)

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, LogOut, Monitor, Moon, Sun } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { LanguageSelect } from '../components/LanguageSelect'
+import { GroqKeyCard } from '../components/GroqKeyCard'
 import { GlossarySettings } from '../components/GlossarySettings'
 import { PageHeading } from '../components/PageHeading'
 import { Button, Card, ErrorMessage, LoadingState, StatusIndicator } from '../components/ui/Primitives'
@@ -76,6 +77,7 @@ export function SettingsPage() {
     </div><div className="min-w-0 space-y-4"><Card className="p-5"><h2 className="text-sm font-semibold">Appearance</h2><p className="mt-1 text-xs text-muted">Theme changes are saved on this device.</p><div className="mt-5 grid grid-cols-3 gap-2">{([
         ['light', 'Light', Sun], ['dark', 'Dark', Moon], ['system', 'System', Monitor],
       ] as const).map(([value, label, Icon]) => <button key={value} type="button" onClick={() => setTheme(value)} aria-pressed={preference === value} className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-3 text-xs font-medium transition-colors duration-150 sm:flex-row sm:gap-2 sm:text-sm ${preference === value ? 'border-accent bg-raised text-accent' : 'border-line text-muted hover:bg-raised'}`}><Icon size={16} aria-hidden="true" />{label}</button>)}</div></Card>
+      <GroqKeyCard />
       <Card id="account" className="p-5"><h2 className="text-sm font-semibold">Account</h2><p className="mt-1 text-xs text-muted">Your signed-in TalkBuddy account.</p><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-xs text-muted">Name</dt><dd className="mt-1 break-words font-medium">{user?.name || 'Unavailable'}</dd></div><div><dt className="text-xs text-muted">Email</dt><dd className="mt-1 break-all font-medium">{user?.email || 'Unavailable'}</dd></div></dl><Button className="mt-5" onClick={() => void signOut()} busy={signingOut}><LogOut size={16} />Sign out</Button></Card></div></div>}
     <Card className="mt-4 p-5"><h2 className="text-sm font-semibold">Getting started</h2><p className="mt-1 text-xs leading-5 text-muted">Review the guided introduction to TalkBuddy's workspaces and privacy controls.</p><Button type="button" className="mt-4" onClick={restartOnboarding}>Restart onboarding</Button></Card>
     <div id="glossary" className="mt-4"><Button type="button" aria-expanded={glossaryOpen} onClick={() => setGlossaryOpen((value) => !value)}>{glossaryOpen ? 'Hide glossary' : 'Manage glossary'}</Button>

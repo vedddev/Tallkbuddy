@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr
+from cryptography.fernet import Fernet
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -56,6 +57,8 @@ class Settings(BaseSettings):
     auth_cookie_secure: bool | None = None
     auth_cookie_samesite: Literal["lax", "strict"] = "lax"
     groq_api_key: SecretStr | None = None
+    # Turns on users' own Groq keys. Changing it makes saved keys unreadable.
+    user_key_encryption_key: SecretStr | None = None
     groq_transcription_model: str = "whisper-large-v3-turbo"
     groq_translation_model: str = "openai/gpt-oss-20b"
     groq_timeout_seconds: float = Field(default=45.0, ge=1.0, le=120.0)
@@ -98,6 +101,11 @@ class Settings(BaseSettings):
         """Require HTTPS cookies in production while allowing local HTTP development."""
 
         return self.app_env == "production" or self.auth_cookie_secure is True
+
+    @field_validator("user_key_encryption_key")
+    @classmethod
+    def blank_means_off(cls, value: SecretStr | None) -> SecretStr | None:
+        return value if value and value.get_secret_value().strip() else None
 
     @property
     def registration_enabled(self) -> bool:
@@ -153,6 +161,11 @@ class Settings(BaseSettings):
         key = self.groq_api_key.get_secret_value() if self.groq_api_key else ""
         if not key or key.startswith(("your_", "replace-with-")):
             raise RuntimeError("GROQ_API_KEY must be configured in production")
+        if self.user_key_encryption_key is not None:
+            try:
+                Fernet(self.user_key_encryption_key.get_secret_value())
+            except ValueError:
+                raise RuntimeError("USER_KEY_ENCRYPTION_KEY must be a valid Fernet key") from None
         azure_key = self.azure_speech_key.get_secret_value() if self.azure_speech_key else ""
         if azure_key.startswith(("replace-with-", "your_")) or bool(azure_key) != bool(self.azure_speech_region):
             raise RuntimeError("Azure Speech key and region must be configured together")

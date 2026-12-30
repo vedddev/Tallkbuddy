@@ -20,7 +20,9 @@ from app.ai.service import (
     AIProviderTimeout,
     AIProviderUnavailable,
     AIService,
+    AIUserKeyError,
     ai_service_context,
+    user_key_or_error,
 )
 from app.ai.languages import normalize_detected_language
 from app.ai.tts import TTSError, synthesize_wav, tts_configured
@@ -427,6 +429,14 @@ async def _process_chunk(
                             chunk_id=chunk_id if transcription else None,
                             original=transcription.text if transcription else None,
                             detected_language=detected_source)
+    except AIUserKeyError as exc:
+        sent = await _error(websocket, "user_key_failed", exc.public_detail, exc.recoverable,
+                            chunk_id=chunk_id if transcription else None,
+                            original=transcription.text if transcription else None,
+                            detected_language=detected_source)
+        if not exc.recoverable:
+            await _close(websocket, 1011)
+        return sent and exc.recoverable
     except AIProviderFailure:
         return await _error(websocket, "provider_error", "AI processing failed", True,
                             chunk_id=chunk_id if transcription else None,
@@ -656,10 +666,25 @@ async def translate_websocket(
                             await _close(websocket, 1011)
                             return
                         try:
+                            user_key = await user_key_or_error(db, user_id, settings)
+                            await db.rollback()
                             service = await stack.enter_async_context(
-                                ai_service_context(settings, websocket.app.state.ai_provider_slots)
+                                ai_service_context(
+                                    settings, websocket.app.state.ai_provider_slots,
+                                    **({"user_key": user_key} if user_key else {}),
+                                )
                             )
                             service.metrics = metrics
+                        except AIUserKeyError as exc:
+                            await _error(websocket, "user_key_failed", exc.public_detail, False)
+                            await _close(websocket, 1011)
+                            return
+                        except SQLAlchemyError as exc:
+                            await db.rollback()
+                            logger.warning("WebSocket key load failed (%s)", type(exc).__name__)
+                            await _error(websocket, "storage_unavailable", "Your Groq key could not be loaded", False)
+                            await _close(websocket, 1011)
+                            return
                         except AIProviderUnavailable:
                             await _error(websocket, "provider_unavailable", "AI provider unavailable", False)
                             await _close(websocket, 1011)

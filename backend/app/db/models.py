@@ -108,6 +108,17 @@ class ProfilePicture(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
+class ProviderKey(Base):
+    """A user's own Groq key, encrypted with a key that is not in the database."""
+
+    __tablename__ = "provider_keys"
+
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    encrypted_key: Mapped[str] = mapped_column(String(1000), nullable=False)
+    last4: Mapped[str] = mapped_column(String(4), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 class UserPreference(Base):
     __tablename__ = "user_preferences"
 
