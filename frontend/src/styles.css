@@ -35,15 +35,6 @@
     --glow-sky: #cfe0ff;
     --glow-lilac: #e2d5ff;
     --glow-peach: #ffdfcc;
-    --button: #13111f;
-    --button-text: #ffffff;
-    --button-hover: #6a3df0;
-    --button-hover-text: #ffffff;
-    --button-radius: 2rem;
-    --button-soft: #ffffff;
-    --button-soft-text: #13111f;
-    --button-soft-border: #cfcadd;
-    --button-soft-hover: #f3f1fa;
     --radius-control: 1rem;
     --radius-card: 1.5rem;
     --shadow-card: 0 .5rem 1.75rem rgb(40 28 90 / .06);
@@ -54,6 +45,17 @@
     font-family: 'Instrument Sans', 'Nirmala UI', 'Kohinoor Devanagari', 'Noto Sans Devanagari', 'Yu Gothic UI', 'Hiragino Sans', 'Microsoft YaHei', 'Malgun Gothic', 'Segoe UI', sans-serif;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
+  }
+  /* The landing page and documentation are always light, whatever theme is saved. */
+  :root, .landing:not(.auth) {
+    --glass: linear-gradient(#dcdce3, #ececf1 38%, #ffffff);
+    --glass-text: #13111f;
+    --glass-rim: inset 0 1px 1px rgb(255 255 255 / .65), inset 0 0 0 1px rgb(19 17 31 / .07);
+    --glass-shadow: 0 .7rem 1.2rem -.35rem rgb(19 17 31 / .28), 0 .15rem .3rem rgb(19 17 31 / .1);
+    --glass-shadow-soft: 0 .4rem .8rem -.3rem rgb(19 17 31 / .2);
+    --glow-blue: #5aa2f7;
+    --glow-coral: #f58f94;
+    --glow-amber: #f7cda0;
   }
   :root.dark {
     color-scheme: dark;
@@ -79,14 +81,14 @@
     --glow-sky: #1d3158;
     --glow-lilac: #35245f;
     --glow-peach: #4b2b2a;
-    --button: #f5f4fa;
-    --button-text: #13111f;
-    --button-hover: #b79cff;
-    --button-hover-text: #13111f;
-    --button-soft: #2a263d;
-    --button-soft-text: #f5f4fa;
-    --button-soft-border: #57506f;
-    --button-soft-hover: #373150;
+    --glass: linear-gradient(#08070d, #1a1822 40%, #35323f);
+    --glass-text: #ffffff;
+    --glass-rim: inset 0 1px 1px rgb(255 255 255 / .22), inset 0 0 0 1px rgb(255 255 255 / .14);
+    --glass-shadow: 0 .8rem 1.4rem -.35rem rgb(0 0 0 / .75), 0 .15rem .3rem rgb(0 0 0 / .4);
+    --glass-shadow-soft: 0 .4rem .8rem -.3rem rgb(0 0 0 / .6);
+    --glow-blue: #2459b8;
+    --glow-coral: #a8384f;
+    --glow-amber: #8a5326;
     --shadow-card: none;
     --shadow-popover: 0 1.5rem 3.5rem rgb(0 0 0 / .5);
   }
@@ -115,12 +117,14 @@
   .field:hover:not(:disabled) { border-color: var(--color-text); }
   .field:focus-visible { border-color: var(--color-primary); }
   .field[aria-invalid="true"] { border-color: var(--color-danger); }
-  .btn-primary, .btn-secondary { @apply inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-semibold transition-colors duration-150; min-height: var(--control-height); border: 1px solid transparent; border-radius: var(--button-radius); }
-  .btn-primary { background: var(--button) border-box; color: var(--button-text); }
-  .btn-primary:hover:not(:disabled) { background: var(--button-hover) border-box; color: var(--button-hover-text); }
-  .btn-secondary { border-color: var(--button-soft-border); background: var(--button-soft); color: var(--button-soft-text); }
-  .btn-secondary:hover:not(:disabled) { background: var(--button-soft-hover); }
-  .btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled) { transform: scale(.985); }
+  /* Glass pills, shared with the public pages (.lp-button). Only the main action carries the colour glow. */
+  .btn-primary, .btn-secondary, .lp-button { position: relative; isolation: isolate; overflow: hidden; border-radius: 2rem; background: var(--glass); color: var(--glass-text); box-shadow: var(--glass-rim), var(--glass-shadow-soft); transition: box-shadow var(--motion-standard) ease, transform var(--motion-fast) ease; }
+  .btn-primary, .btn-secondary { @apply inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-semibold; min-height: var(--control-height); }
+  .btn-primary, .lp-button:not(.lp-button-plain) { box-shadow: var(--glass-rim), var(--glass-shadow); }
+  .btn-primary::before, .lp-button:not(.lp-button-plain)::before { content: ''; position: absolute; z-index: -1; inset: -40% -12% -40% 0; filter: blur(5px); background: radial-gradient(24% 44% at 68% 33%, var(--glow-blue) 15%, transparent), radial-gradient(28% 32% at 60% 75%, var(--glow-coral) 10%, transparent), radial-gradient(20% 48% at 90% 48%, var(--glow-amber) 25%, transparent); transition: transform .35s ease; }
+  :is(.btn-primary, .lp-button):hover:not(:disabled)::before { transform: translateX(-14%) scale(1.2); }
+  :is(.btn-secondary, .lp-button-plain):hover:not(:disabled) { box-shadow: var(--glass-rim), var(--glass-shadow); }
+  :is(.btn-primary, .btn-secondary, .lp-button):active:not(:disabled) { transform: scale(.985); }
   .icon-btn { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors duration-150; color: var(--color-muted); }
   .icon-btn:hover:not(:disabled) { color: var(--color-text); background: var(--color-surface-raised); }
   .tb-loader { display: grid; min-height: 240px; place-items: center; background: transparent; }

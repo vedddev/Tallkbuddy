@@ -86,13 +86,13 @@ html.dark:has(.auth) { background: #14121f; scrollbar-color: #4a4560 #14121f; }
 .auth-theme button[aria-pressed='true'] { background: var(--card); color: var(--ink); box-shadow: 0 0.15rem 0.5rem rgb(20 12 50 / 0.16); }
 .landing .auth-theme button:focus-visible { outline-offset: 1px; border-radius: 1.2rem; }
 
-/* The shared header and button in the dark theme */
+/* The shared header in the dark theme */
 .dark .auth .lp-nav { border-color: rgb(255 255 255 / 0.12); background: rgb(29 26 43 / 0.9); box-shadow: 0 0.4rem 1.5rem rgb(0 0 0 / 0.3); }
 .dark .auth .lp-wordmark span { background: #6a3df0; }
 .dark .auth .lp-links { color: var(--copy); }
 .dark .auth .lp-links a:hover { color: var(--violet); }
 .dark .auth .auth-theme button[aria-pressed='true'] { background: #4a4366; }
-.dark .auth :is(.lp-button, .lp-skip) { color: #13111f; }
+.dark .auth .lp-skip { color: #13111f; }
 
 @media (max-width: 960px) {
   .auth-main { grid-template-columns: minmax(0, 32rem); justify-content: center; align-content: center; }

@@ -48,12 +48,9 @@ html:has(.landing) { scroll-behavior: smooth; background: #fff; scrollbar-color:
 .lp-nav > .lp-button { justify-self: end; }
 .lp-menu-button { display: none; }
 
-.lp-button { display: inline-flex; align-items: center; justify-content: center; min-height: 3.15rem; padding-inline: 1.6rem; border-radius: 2rem; background: var(--ink); color: #fff; font-size: 1.03rem; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; transition: background-color 0.15s; }
-.lp-button:hover { background: var(--violet); }
+.lp-button { display: inline-flex; align-items: center; justify-content: center; min-height: 3.15rem; padding-inline: 1.6rem; font-size: 1.03rem; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
 .landing .lp-button:focus-visible { border-radius: 2rem; }
 .lp-button-small { min-height: 2.5rem; padding-inline: 1.15rem; font-size: 0.95rem; }
-.lp-button-plain { background: rgb(255 255 255 / 0.8); color: var(--ink); box-shadow: inset 0 0 0 1px rgb(19 17 31 / 0.12); }
-.lp-button-plain:hover { background: #fff; color: var(--violet-deep); }
 
 /* Hero and steps share one pinned scene; the copy scrolls over it. */
 .lp-story { --stage-height: 100svh; position: relative; margin-top: calc(var(--header) * -1); }

@@ -181,4 +181,4 @@ The workspace now shares the public pages' font, colours, rounded shapes and lig
 
 - `node scripts/workspace-preview.mjs` serves the app with made-up data on port 5174.
 - `node scripts/workspace-browser-check.mjs light` (or `dark`) checks 13 pages at five widths. Set `BROWSER_SITE` to check another local server.
-- Buttons are the black pill used on the public pages (light in dark mode) with an outlined second button, chosen over violet, gradient and rounded versions.
+- Buttons are glass pills: white glass in light mode, black glass in dark mode. Only the main action has the blue, coral and amber glow.
