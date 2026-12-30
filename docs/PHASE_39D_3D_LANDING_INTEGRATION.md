@@ -119,7 +119,7 @@ The changes are prepared for a reviewed commit on `feature/phase38-staging`. Pus
 
 ## Phase 39D.5 — landing redesign (2026-12-28)
 
-Local change on `feature/phase38-staging`. Not committed, pushed or deployed. It replaces the layout described in the sections above; the route, sign-in links and page metadata are unchanged.
+Committed as `29d365b` and deployed to staging. It replaces the layout described in the sections above; the route, sign-in links and page metadata are unchanged.
 
 - **Scene:** a 3D laptop shows a video call with the Windows caption window on it. Scrolling moves the camera from the hero to a close view while three steps explain listening, waiting for a phrase, and reading both versions.
 - **Caption window:** the `captions-*.webp` images are renders of the real `FloatingCaptions` widget with example text. Render them again if the widget's appearance changes. The call behind it is drawn in `callScreen.ts` and is fictional.
@@ -137,4 +137,17 @@ Local change on `feature/phase38-staging`. Not committed, pushed or deployed. It
 
 Local checks: 244 frontend tests, TypeScript and the production build passed. The browser check passed with WebGL (Intel UHD Graphics 630) and without it, at seven widths from 360 to 1920 px. Performance on a GTX 1050 Ti or a phone is **NOT VERIFIED**.
 
-`npm audit` reports a high-severity advisory for `parse5`, used only by the `jsdom` test environment. The lockfile at `3c4d657` fails the same way, so CI will fail on the next push until this is resolved.
+The `parse5` advisory that failed CI on this commit was fixed by updating `jsdom` in `4809ef6`.
+
+## Phase 39D.6 — landing visual redesign (2026-12-30)
+
+Released to staging from `feature/phase38-staging`. The wording, links, sign-in behavior and dependencies are unchanged, apart from a "Read in <language>" label on the translator. The Figma Community galleries suggested as a reference refuse automated access, so no template was viewed or copied.
+
+- **Hero:** centered headline over a soft blue, lilac and peach gradient, with the laptop rising from the bottom of the screen.
+- **Scene:** the caption window is its own layer that lifts off the laptop screen, then settles back as the steps scroll.
+- **Languages:** a two-pane translator with a swap button and language choices.
+- **Features:** tiles of different sizes around examples of the product.
+- **Privacy:** a waveform marks the only stage at which audio is sent. On phones, a highlighted rule does this instead.
+- **Navigation:** section links align the section with the top of the screen; its heading clears the floating bar.
+
+Local checks: 244 frontend tests, TypeScript and the production build passed. The browser check passed with WebGL (Intel UHD Graphics 630) and without it, from 360 to 1920 px. Real phones and a GTX 1050 Ti are **NOT VERIFIED**.

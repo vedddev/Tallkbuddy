@@ -1,5 +1,9 @@
 import '@testing-library/jest-dom/vitest'
+import { configure } from '@testing-library/react'
 import { vi } from 'vitest'
+
+// Pages load lazily; the first load can pass the default one second when every test file runs at once.
+configure({ asyncUtilTimeout: 4000 })
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

@@ -137,10 +137,13 @@ try {
   }
 
   await evaluate(`document.querySelector('a[href="#features"]').click()`)
-  assert(await waitFor(`location.hash === '#features' && Math.abs(document.querySelector('#features').getBoundingClientRect().top - document.querySelector('.lp-header').offsetHeight) < 3`), 'anchor navigation stops below the header')
+  assert(await waitFor(`location.hash === '#features' && Math.abs(document.querySelector('#features').getBoundingClientRect().top) < 3 && document.querySelector('#lp-features').getBoundingClientRect().top > document.querySelector('.lp-header').offsetHeight`), 'anchor navigation shows the section heading below the header')
   assert(await waitFor(`document.querySelector('.lp-stage').dataset.renderActive === 'false'`), '3D rendering stops off screen')
 
-  await onScreen('.lp-sentences')
+  await capture('features.png')
+  for (const [selector, name] of [['.lp-tile-terms', 'tiles'], ['.lp-companion', 'companion'], ['.lp-privacy', 'privacy'], ['.lp-footer', 'footer']]) { await onScreen(selector); await delay(200); await capture(`${name}.png`) }
+
+  await onScreen('.lp-choices')
   await evaluate(`document.querySelector('input[aria-label="Japanese"]').click()`)
   assert(await waitFor(`document.querySelector('.lp-translation').textContent.includes('会議を木曜日')`), 'choosing a language shows its sentence')
   await capture('languages.png')
@@ -163,10 +166,12 @@ try {
       assert(await waitFor(`document.querySelector('.lp-menu-button').getAttribute('aria-expanded') === 'true' && document.querySelector('.lp-links').offsetHeight > 100`), 'mobile menu opens')
       await evaluate(`document.querySelector('.lp-links a[href="#how-it-works"]').click()`)
       assert(await waitFor(`location.hash === '#how-it-works' && document.querySelector('.lp-links').offsetHeight === 0`), 'mobile navigation follows section and closes menu')
+      await delay(1200) // Let the smooth scroll finish before returning to the hero.
       await evaluate(`scrollTo({ top: 0, behavior: 'instant' })`)
     }
     await delay(1600)
     await capture(`hero-${width}.png`)
+    if (width === 390) for (const selector of ['.lp-step', '.lp-choices', '.lp-tile-meeting', '.lp-tile-terms', '.lp-privacy', '.lp-footer']) { await onScreen(selector); await delay(700); await capture(`mobile${selector.replace('.lp', '')}.png`) }
   }
 
   await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })

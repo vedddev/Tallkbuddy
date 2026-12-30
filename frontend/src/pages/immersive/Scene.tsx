@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { drawCall, drawCaptions, loadCaptionImages, SCREEN_HEIGHT, SCREEN_WIDTH, type CaptionStep } from './callScreen'
+import { captionBox, drawCall, loadCaptionImages, SCREEN_HEIGHT, SCREEN_WIDTH, type CaptionStep } from './callScreen'
 
 const WIDTH = 3.24
 const DEPTH = 2.24
@@ -81,75 +81,86 @@ function useShadowTexture() {
   return texture
 }
 
-function useCallTexture(step: CaptionStep, reducedMotion: boolean, onReady: () => void) {
+const CAPTION_WIDTH = captionBox.width / SCREEN_WIDTH * PANEL_WIDTH
+const CAPTION_HEIGHT = captionBox.height / SCREEN_HEIGHT * PANEL_HEIGHT
+const captionPlace = {
+  x: ((captionBox.x + captionBox.width / 2) / SCREEN_WIDTH - 0.5) * PANEL_WIDTH,
+  y: LID_HEIGHT / 2 + (0.5 - (captionBox.y + captionBox.height / 2) / SCREEN_HEIGHT) * PANEL_HEIGHT,
+}
+
+/** The call and the caption window are separate, so the captions can float above the screen. */
+function useScreenTextures(step: CaptionStep, reducedMotion: boolean, onReady: () => void) {
   const { gl, invalidate } = useThree()
-  const drawn = useRef<{ context: CanvasRenderingContext2D; call: HTMLCanvasElement; images: Awaited<ReturnType<typeof loadCaptionImages>> } | null>(null)
+  const drawn = useRef<{ context: CanvasRenderingContext2D; images: Awaited<ReturnType<typeof loadCaptionImages>> } | null>(null)
   const [ready, setReady] = useState(false)
-  const texture = useMemo(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = SCREEN_WIDTH
-    canvas.height = SCREEN_HEIGHT
-    const result = new THREE.CanvasTexture(canvas)
-    result.colorSpace = THREE.SRGBColorSpace
-    result.anisotropy = gl.capabilities.getMaxAnisotropy()
-    return result
+  const textures = useMemo(() => {
+    const create = (width: number, height: number) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const result = new THREE.CanvasTexture(canvas)
+      result.colorSpace = THREE.SRGBColorSpace
+      result.anisotropy = gl.capabilities.getMaxAnisotropy()
+      return result
+    }
+    return { call: create(SCREEN_WIDTH, SCREEN_HEIGHT), captions: create(1410, 1080) }
   }, [gl])
-  useEffect(() => () => texture.dispose(), [texture])
+  useEffect(() => () => { textures.call.dispose(); textures.captions.dispose() }, [textures])
 
   useEffect(() => {
     let active = true
     void loadCaptionImages().then((images) => {
       if (!active) return
-      const call = document.createElement('canvas')
-      call.width = SCREEN_WIDTH
-      call.height = SCREEN_HEIGHT
-      drawCall(call.getContext('2d')!)
-      drawn.current = { context: (texture.image as HTMLCanvasElement).getContext('2d')!, call, images }
+      drawCall((textures.call.image as HTMLCanvasElement).getContext('2d')!)
+      textures.call.needsUpdate = true
+      drawn.current = { context: (textures.captions.image as HTMLCanvasElement).getContext('2d')!, images }
       setReady(true)
       onReady()
     }).catch(() => undefined)
     return () => { active = false }
-  }, [onReady, texture])
+  }, [onReady, textures])
 
   const shown = useRef<CaptionStep | null>(null)
   useEffect(() => {
     if (!ready || !drawn.current) return
-    const { context, call, images } = drawn.current
+    const { context, images } = drawn.current
+    const { width, height } = context.canvas
     const previous = shown.current
     shown.current = step
     let frame = 0
     const started = performance.now()
     const paint = () => {
       const mix = reducedMotion || !previous ? 1 : Math.min(1, (performance.now() - started) / 220)
-      context.drawImage(call, 0, 0)
-      if (previous && mix < 1) drawCaptions(context, images, previous)
+      context.clearRect(0, 0, width, height)
+      if (previous && mix < 1) context.drawImage(images[previous], 0, 0, width, height)
       context.globalAlpha = mix
-      drawCaptions(context, images, step)
+      context.drawImage(images[step], 0, 0, width, height)
       context.globalAlpha = 1
-      texture.needsUpdate = true
+      textures.captions.needsUpdate = true
       invalidate()
       if (mix < 1) frame = requestAnimationFrame(paint)
     }
     paint()
     return () => cancelAnimationFrame(frame)
-  }, [invalidate, ready, reducedMotion, step, texture])
-  return texture
+  }, [invalidate, ready, reducedMotion, step, textures])
+  return textures
 }
 
-/** Where the laptop sits. Position is the screen's center, in fractions of the stage from its center. */
-type Pose = { x: number; y: number; width: number; pitch: number; yaw: number; lid: number }
+/** Lift and rise move the caption window off the screen and up it. Where the laptop sits. Position is the screen's center, in fractions of the stage from its center. */
+type Pose = { x: number; y: number; width: number; pitch: number; yaw: number; lid: number; lift: number; rise: number }
 
 /** Scroll position within the story: 0 is the hero, 1 to 3 are the steps. */
 export type StoryPosition = { progress: number; copyBottom: number }
 
-function poseFor(progress: number, width: number, height: number, copyBottom: number): Pose {
+function poseFor(progress: number, width: number, height: number, { copyBottom }: StoryPosition): Pose {
   const wide = width > 960
+  const heroWidth = Math.min(0.54, 0.8 * height / width)
   const hero: Pose = wide
-    ? { x: 0.195, y: 0.08, width: Math.min(0.53, 1.06 * height / width), pitch: 0.3, yaw: -0.4, lid: 0.27 }
-    : { x: 0, y: 0.5 - copyBottom / height - Math.min(0.37 * width / height, 0.3) - 0.025, width: 0.9, pitch: 0.3, yaw: -0.3, lid: 0.27 }
+    ? { x: 0, y: 0.5 - copyBottom / height - 0.34 * heroWidth * width / height - 0.035, width: heroWidth, pitch: 0.12, yaw: -0.14, lid: 0.16, lift: 0.6, rise: 0.36 }
+    : { x: 0, y: 0.5 - copyBottom / height - Math.min(0.37 * width / height, 0.3) - 0.025, width: 0.9, pitch: 0.24, yaw: -0.18, lid: 0.22, lift: 0.4, rise: 0.2 }
   const close = (extra: number): Pose => wide
-    ? { x: 0.2, y: 0.02, width: Math.min(0.62 + extra, (1.22 + extra) * height / width), pitch: 0.06, yaw: -0.16, lid: 0.08 }
-    : { x: -0.09, y: 0.2, width: 1.55, pitch: 0.05, yaw: -0.05, lid: 0.06 }
+    ? { x: 0.2, y: 0.02, width: Math.min(0.62 + extra, (1.22 + extra) * height / width), pitch: 0.06, yaw: -0.2, lid: 0.08, lift: 0.3, rise: 0 }
+    : { x: -0.09, y: 0.2, width: 1.55, pitch: 0.05, yaw: -0.05, lid: 0.06, lift: 0.08, rise: 0 }
   const blend = (from: Pose, to: Pose, amount: number) =>
     Object.fromEntries((Object.keys(from) as Array<keyof Pose>).map((key) => [key, THREE.MathUtils.lerp(from[key], to[key], amount)])) as Pose
   if (progress <= 1) return blend(hero, close(0), THREE.MathUtils.smoothstep(progress, 0.08, 0.92))
@@ -160,10 +171,12 @@ type LaptopProps = { step: CaptionStep; story: { readonly current: StoryPosition
 
 function Laptop({ step, story, reducedMotion, onReady }: LaptopProps) {
   const [ready, setReady] = useState(false)
-  const texture = useCallTexture(step, reducedMotion, useMemo(() => () => { setReady(true); onReady() }, [onReady]))
+  const textures = useScreenTextures(step, reducedMotion, useMemo(() => () => { setReady(true); onReady() }, [onReady]))
   const shadow = useShadowTexture()
   const body = useRef<THREE.Group>(null)
   const lid = useRef<THREE.Group>(null)
+  const captions = useRef<THREE.Mesh>(null)
+  const captionShadow = useRef<THREE.Mesh>(null)
   const pointer = useRef({ x: 0, y: 0 })
   const current = useRef<(Pose & { open: number; px: number; py: number }) | null>(null)
   const { camera, size, invalidate } = useThree()
@@ -188,9 +201,9 @@ function Laptop({ step, story, reducedMotion, onReady }: LaptopProps) {
   useEffect(() => { invalidate() }, [invalidate, ready, size])
 
   useFrame((_, rawDelta) => {
-    if (!body.current || !lid.current || !(camera instanceof THREE.PerspectiveCamera)) return
+    if (!body.current || !lid.current || !captions.current || !captionShadow.current || !(camera instanceof THREE.PerspectiveCamera)) return
     const progress = reducedMotion ? Math.round(Math.min(story.current.progress, 1)) : story.current.progress
-    const goal = { ...poseFor(progress, size.width, size.height, story.current.copyBottom), open: ready ? 1 : 0, px: pointer.current.x, py: pointer.current.y }
+    const goal = { ...poseFor(progress, size.width, size.height, story.current), open: ready ? 1 : 0, px: pointer.current.x, py: pointer.current.y }
     if (!current.current || reducedMotion) current.current = { ...goal, open: reducedMotion ? goal.open : 0 }
     const pose = current.current
     // Frames are drawn on demand, so the first one after a rest can report a long gap.
@@ -213,6 +226,10 @@ function Laptop({ step, story, reducedMotion, onReady }: LaptopProps) {
     center.applyEuler(body.current.rotation)
     body.current.position.set(pose.x * 2 * tangent * distance * aspect - center.x, pose.y * 2 * tangent * distance - center.y, -distance - center.z)
     lid.current.rotation.x = tilt
+    // The caption window leaves the screen once the lid is nearly open.
+    const lift = pose.lift * THREE.MathUtils.smoothstep(pose.open, 0.75, 1)
+    captions.current.position.set(captionPlace.x, captionPlace.y + pose.rise, 0.012 + lift)
+    captionShadow.current.position.set(captionPlace.x + lift * 0.12, captionPlace.y + pose.rise - lift * 0.22, 0.01)
     if (moving && !reducedMotion) invalidate()
   })
 
@@ -228,7 +245,13 @@ function Laptop({ step, story, reducedMotion, onReady }: LaptopProps) {
     <group ref={lid} position={[0, BASE_HEIGHT, -DEPTH / 2]}>
       <mesh geometry={geometry.lid} position={[0, LID_HEIGHT / 2, -0.03]}><meshStandardMaterial color="#c3c5cb" metalness={0.75} roughness={0.42} /></mesh>
       <mesh geometry={geometry.glass} position={[0, LID_HEIGHT / 2, 0]}><meshStandardMaterial color="#0b0b0e" roughness={0.35} /></mesh>
-      <mesh position={[0, LID_HEIGHT / 2, 0.0075]}><planeGeometry args={[PANEL_WIDTH, PANEL_HEIGHT]} /><meshBasicMaterial map={texture} toneMapped={false} /></mesh>
+      <mesh position={[0, LID_HEIGHT / 2, 0.0075]}><planeGeometry args={[PANEL_WIDTH, PANEL_HEIGHT]} /><meshBasicMaterial map={textures.call} toneMapped={false} /></mesh>
+      <mesh ref={captionShadow} renderOrder={1} position={[captionPlace.x, captionPlace.y, 0.01]} scale={[CAPTION_WIDTH * 1.72, CAPTION_HEIGHT * 1.72, 1]}>
+        <planeGeometry /><meshBasicMaterial map={shadow} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={captions} renderOrder={2} position={[captionPlace.x, captionPlace.y, 0.012]}>
+        <planeGeometry args={[CAPTION_WIDTH, CAPTION_HEIGHT]} /><meshBasicMaterial map={textures.captions} transparent toneMapped={false} />
+      </mesh>
     </group>
   </group>
 }

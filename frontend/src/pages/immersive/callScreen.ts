@@ -9,7 +9,8 @@ export const SCREEN_WIDTH = 1920
 export const SCREEN_HEIGHT = 1200
 const FONT = "'Instrument Sans', 'Segoe UI', sans-serif"
 const captionUrls: Record<CaptionStep, string> = { listening: listeningUrl, working: workingUrl, translated: translatedUrl }
-const captionBox = { x: 556, y: 334, width: 900, height: 900 * 1080 / 1410 }
+/** Where the caption window sits on the call, in screen pixels. */
+export const captionBox = { x: 556, y: 334, width: 900, height: 900 * 1080 / 1410 }
 
 export type CaptionImages = Record<CaptionStep, HTMLImageElement>
 

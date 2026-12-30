@@ -184,23 +184,26 @@ function Languages() {
   const [source, setSource] = useState<LanguageCode>('en')
   const [target, setTarget] = useState<LanguageCode>('hi')
   const from = landingLanguage(source), to = landingLanguage(target)
-  return <section id="languages" className="lp-section lp-dark" aria-labelledby="lp-languages"><div className="lp-wrap">
+  return <section id="languages" className="lp-section lp-languages" aria-labelledby="lp-languages"><div className="lp-wrap">
     <div className="lp-lead">
       <h2 id="lp-languages">Ten languages, in any direction</h2>
       <p>Pick a language to read the sentence in it. This example is simulated; no microphone, account or AI request is used.</p>
     </div>
-    <div className="lp-sentences" aria-live="polite">
-      <p lang={source}>{from.sample}</p>
-      <p lang={target} className="lp-translation">{to.sample}</p>
-    </div>
     <div className="lp-choices">
-      <div className="lp-spoken">
-        <label>Spoken in<select aria-label="Source language" value={source} onChange={(event) => setSource(event.target.value as LanguageCode)}>
-          {landingLanguages.map((language) => <option key={language.code} value={language.code}>{language.name}</option>)}
-        </select></label>
-        <button type="button" aria-label="Swap languages" onClick={() => { setSource(target); setTarget(source) }}><ArrowLeftRight size={18} /></button>
+      <div className="lp-translator">
+        <div className="lp-pane">
+          <label className="lp-pane-label">Spoken in<select aria-label="Source language" value={source} onChange={(event) => setSource(event.target.value as LanguageCode)}>
+            {landingLanguages.map((language) => <option key={language.code} value={language.code}>{language.name}</option>)}
+          </select></label>
+          <p lang={source}>{from.sample}</p>
+        </div>
+        <button className="lp-swap" type="button" aria-label="Swap languages" onClick={() => { setSource(target); setTarget(source) }}><ArrowLeftRight size={20} /></button>
+        <div className="lp-pane lp-pane-out" aria-live="polite">
+          <p className="lp-pane-label">Read in {to.name}</p>
+          <p lang={target} className="lp-translation">{to.sample}</p>
+        </div>
       </div>
-      <fieldset><legend>Read in</legend><div>{landingLanguages.map((language) => <label key={language.code}>
+      <fieldset><legend className="lp-hidden">Read in</legend><div>{landingLanguages.map((language) => <label key={language.code}>
         <input type="radio" name="lp-target" value={language.code} aria-label={language.name} checked={language.code === target} onChange={() => setTarget(language.code)} />
         <span lang={language.code}>{language.nativeName}</span>
       </label>)}</div></fieldset>
@@ -222,23 +225,22 @@ function PhraseColumn({ title, language, code, column }: { title: string; langua
 }
 
 function Features() {
-  return <section id="features" className="lp-section" aria-labelledby="lp-features"><div className="lp-wrap">
+  return <section id="features" className="lp-section lp-features" aria-labelledby="lp-features"><div className="lp-wrap">
     <h2 id="lp-features">For calls, videos and the notes afterwards</h2>
 
-    <article className="lp-feature lp-feature-wide">
-      <div className="lp-feature-copy">
-        <h3>Follow a meeting in your browser</h3>
-        <p>Share the tab with its sound turned on and both sides of the transcript fill in, phrase by phrase. Only you see it; nothing is sent to the other people on the call.</p>
-        <Link to="/docs/live-meeting">Live meetings guide</Link>
-      </div>
-      <div className="lp-ui lp-ui-split" role="group" aria-label="Example transcript">
-        <PhraseColumn title="Original speech" language="German" code="de" column={1} />
-        <PhraseColumn title="Translated speech" language="English" code="en" column={2} />
-      </div>
-    </article>
-
-    <div className="lp-pair">
-      <article className="lp-feature">
+    <div className="lp-tiles">
+      <article className="lp-tile lp-tile-meeting">
+        <div className="lp-feature-copy">
+          <h3>Follow a meeting in your browser</h3>
+          <p>Share the tab with its sound turned on and both sides of the transcript fill in, phrase by phrase. Only you see it; nothing is sent to the other people on the call.</p>
+          <Link to="/docs/live-meeting">Live meetings guide</Link>
+        </div>
+        <div className="lp-ui lp-ui-split" role="group" aria-label="Example transcript">
+          <PhraseColumn title="Original speech" language="German" code="de" column={1} />
+          <PhraseColumn title="Translated speech" language="English" code="en" column={2} />
+        </div>
+      </article>
+      <article className="lp-tile lp-tile-terms">
         <div className="lp-ui"><table>
           <thead><tr><th scope="col">Source term</th><th scope="col">Preferred translation</th><th scope="col">Languages</th></tr></thead>
           <tbody>
@@ -253,8 +255,8 @@ function Features() {
           <Link to="/docs/personal-glossary">Glossary guide</Link>
         </div>
       </article>
-      <article className="lp-feature">
-        <div className="lp-ui lp-ask">
+      <article className="lp-tile lp-tile-ask">
+        <div className="lp-ask">
           <p className="lp-question">What is the new delivery date?</p>
           <div className="lp-answer"><p>The delivery date is now 14 March.</p><small>Supporting phrases: 1</small></div>
         </div>
@@ -264,22 +266,31 @@ function Features() {
           <Link to="/docs/meeting-intelligence">Meeting intelligence guide</Link>
         </div>
       </article>
+      <article className="lp-tile lp-companion">
+        <div className="lp-feature-copy">
+          <h3>Keep captions over any window</h3>
+          <p>The Windows companion floats above your other apps, and folds down to a small bar when you only need the controls. It’s optional, and there is no public installer yet.</p>
+          <Link to="/docs/floating-widget">Floating captions guide</Link>
+        </div>
+        <img src={compactCaptionsUrl} width={420} height={84} loading="lazy" alt="The companion as a small bar with a timer, pause and stop buttons" />
+      </article>
     </div>
-
-    <article className="lp-feature lp-companion">
-      <div className="lp-feature-copy">
-        <h3>Keep captions over any window</h3>
-        <p>The Windows companion floats above your other apps, and folds down to a small bar when you only need the controls. It’s optional, and there is no public installer yet.</p>
-        <Link to="/docs/floating-widget">Floating captions guide</Link>
-      </div>
-      <img src={compactCaptionsUrl} width={420} height={84} loading="lazy" alt="The companion as a small bar with a timer, pause and stop buttons" />
-    </article>
   </div></section>
 }
+
+/** A quiet line, speech, then quiet again: audio only leaves the device in the middle third. */
+const trackBars = Array.from({ length: 90 }, (_, index) => {
+  const speaking = index >= 30 && index < 60
+  const height = speaking ? 12 + 30 * Math.abs(Math.sin(index * 0.9) * Math.cos(index * 0.37)) : 2
+  return { x: index * 10 + 5, height, speaking }
+})
 
 function Privacy() {
   return <section className="lp-section lp-privacy" aria-labelledby="lp-privacy"><div className="lp-wrap">
     <div className="lp-lead"><h2 id="lp-privacy">Where your audio goes</h2><Link to="/docs/privacy-security">Privacy and security</Link></div>
+    <svg className="lp-track" viewBox="0 0 900 90" preserveAspectRatio="none" aria-hidden="true">
+      {trackBars.map(({ x, height, speaking }) => <line key={x} x1={x} x2={x} y1={45 - height} y2={45 + height} className={speaking ? 'is-speaking' : undefined} />)}
+    </svg>
     <dl>
       <div><dt>Before you press Start</dt><dd>Nothing is captured. Your browser asks for permission too, and Stop releases the microphone or tab.</dd></div>
       <div><dt>While you’re listening</dt><dd>Each finished phrase goes to AI providers to be transcribed and translated. Don’t use TalkBuddy for conversations that can’t leave your organisation.</dd></div>
