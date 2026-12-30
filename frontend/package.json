@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
-    "test:landing-browser": "node scripts/landing-browser-check.mjs"
+    "test:landing-browser": "node scripts/landing-browser-check.mjs",
+    "test:docs-browser": "node scripts/docs-browser-check.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "8.18.0",

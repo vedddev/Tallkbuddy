@@ -51,7 +51,7 @@ html:has(.landing) { scroll-behavior: smooth; background: #fff; scrollbar-color:
 .lp-wordmark span { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--violet); color: #fff; }
 .lp-wordmark svg { width: 1.2rem; height: 1.2rem; }
 .lp-links { display: flex; gap: clamp(1.1rem, 2.4vw, 2.2rem); color: #45425a; font-size: 0.97rem; font-weight: 500; white-space: nowrap; }
-.lp-links a:hover { color: var(--violet); }
+.lp-links a:hover, .lp-links a[aria-current] { color: var(--violet); }
 .lp-nav > .lp-button { justify-self: end; }
 .lp-menu-button { display: none; }
 

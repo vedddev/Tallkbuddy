@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { ArrowLeftRight, Captions, Menu, Volume2, X } from 'lucide-react'
+import { ArrowLeftRight, Captions, Volume2 } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
-import { BrandMark } from './BrandMark'
+import { SiteFooter, SiteHeader } from './SiteChrome'
 import compactCaptionsUrl from './assets/captions-compact.webp'
 import { drawCall, drawCaptions, loadCaptionImages, SCREEN_HEIGHT, SCREEN_WIDTH, type CaptionStep } from './callScreen'
 import { landingLanguage, landingLanguages, type LanguageCode } from './languages'
@@ -12,15 +12,6 @@ import './landing.css'
 const LaptopCanvas = lazy(() => import('./Scene').then((module) => ({ default: module.LaptopCanvas })))
 
 const captionSteps: readonly CaptionStep[] = ['listening', 'working', 'translated']
-
-const guides = [
-  ['Getting started', '/docs/getting-started'], ['Live meetings', '/docs/live-meeting'],
-  ['Microphone', '/docs/microphone-translation'], ['Windows companion', '/docs/native-helper'],
-] as const
-const reference = [
-  ['Supported languages', '/docs/supported-languages'], ['Privacy and security', '/docs/privacy-security'],
-  ['Troubleshooting', '/docs/troubleshooting'], ['Changelog', '/docs/changelog'],
-] as const
 
 function canUseWebGL() {
   try {
@@ -58,24 +49,6 @@ function useOnScreen<T extends Element>(initial: boolean) {
     return () => { observer.disconnect(); document.removeEventListener('visibilitychange', sync) }
   }, [initial])
   return [element, onScreen] as const
-}
-
-function Header({ launchPath, signedIn }: { launchPath: string; signedIn: boolean }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const close = () => setMenuOpen(false)
-  return <header className="lp-header"><nav className="lp-wrap lp-nav" aria-label="Main navigation">
-    <a className="lp-wordmark" href="#top"><span><BrandMark /></span>TalkBuddy</a>
-    <div id="lp-menu" className={`lp-links${menuOpen ? ' is-open' : ''}`}>
-      <a href="#how-it-works" onClick={close}>How it works</a>
-      <a href="#languages" onClick={close}>Languages</a>
-      <a href="#features" onClick={close}>Features</a>
-      <Link to="/docs" onClick={close}>Documentation</Link>
-    </div>
-    <Link className="lp-button lp-button-small" to={launchPath}>{signedIn ? 'Open Workspace' : 'Sign in'}</Link>
-    <button className="lp-menu-button" type="button" aria-label="Toggle menu" aria-expanded={menuOpen} aria-controls="lp-menu" onClick={() => setMenuOpen(!menuOpen)}>
-      {menuOpen ? <X size={22} /> : <Menu size={22} />}
-    </button>
-  </nav></header>
 }
 
 /** The same call without 3D, for browsers that cannot draw it. */
@@ -313,23 +286,13 @@ export function ImmersiveLandingPage() {
 
   return <div className="landing">
     <a className="lp-skip" href="#main-content">Skip to content</a>
-    <Header launchPath={launchPath} signedIn={signedIn} />
+    <SiteHeader page="landing" />
     <main id="main-content">
       <Story launchPath={launchPath} signedIn={signedIn} />
       <Languages />
       <Features />
       <Privacy />
     </main>
-    <footer className="lp-footer"><div className="lp-wrap">
-      <div className="lp-footer-lead">
-        <h2>{signedIn ? 'Your workspace is ready' : 'Have an account or an invitation?'}</h2>
-        <Link className="lp-button" to={launchPath}>{signedIn ? 'Go to your dashboard' : 'Sign in to TalkBuddy'}</Link>
-      </div>
-      <div className="lp-footer-links">
-        <a className="lp-wordmark" href="#top"><span><BrandMark /></span>TalkBuddy</a>
-        <nav aria-label="Guides"><h3>Guides</h3>{guides.map(([label, to]) => <Link key={to} to={to}>{label}</Link>)}</nav>
-        <nav aria-label="Reference"><h3>Reference</h3>{reference.map(([label, to]) => <Link key={to} to={to}>{label}</Link>)}</nav>
-      </div>
-    </div></footer>
+    <SiteFooter page="landing" />
   </div>
 }

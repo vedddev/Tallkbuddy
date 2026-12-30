@@ -151,3 +151,15 @@ Released to staging from `feature/phase38-staging`. The wording, links, sign-in 
 - **Navigation:** section links align the section with the top of the screen; its heading clears the floating bar.
 
 Local checks: 244 frontend tests, TypeScript and the production build passed. The browser check passed with WebGL (Intel UHD Graphics 630) and without it, from 360 to 1920 px. Real phones and a GTX 1050 Ti are **NOT VERIFIED**.
+
+## Phase 39D.7 — documentation in the landing design (2026-12-30)
+
+`/docs` and every guide now use the landing page's type, colours, gradient and tiles. The guide text in `documentation.ts` is unchanged.
+
+- **Shared parts:** `immersive/SiteChrome.tsx` holds the header and footer for both pages. Page styles are in `documentation.css`; the old docs rules were removed from `styles.css`.
+- **Home:** search and common tasks in the hero, then the twelve guides in four tiles, grouped by category.
+- **Guides:** guide list, article and contents side by side on wide screens. Below 961 px the guide list is hidden and the contents fold into "On this page".
+- **Light only:** like the landing page, the documentation no longer has a theme switch. The workspace keeps its themes.
+- **Menu:** Escape closes the mobile menu on both pages. Troubleshooting and Changelog moved from the docs menu to the footer.
+
+`npm run test:docs-browser` checks the pages in a real browser and needs the dev server on port 5173.

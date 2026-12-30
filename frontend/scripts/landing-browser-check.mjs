@@ -185,10 +185,10 @@ try {
     assert(await waitFor(`!!document.querySelector('.lp-flat-screen')`), 'a lost WebGL context switches to the flat screen')
   }
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/docs' })
-  assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Everything You Need to Get Started')`), 'documentation direct URL loads')
+  assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Everything you need to get started')`), 'documentation direct URL loads')
   await capture('docs-1440.png')
   await command('Page.reload')
-  assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Everything You Need to Get Started')`), 'documentation refresh works')
+  assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Everything you need to get started')`), 'documentation refresh works')
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/login' })
   assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Good to have you back')`), 'login direct URL loads')
   await capture('login-1440.png')
