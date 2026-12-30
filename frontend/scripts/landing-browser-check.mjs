@@ -192,7 +192,7 @@ try {
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/login' })
   assert(await waitFor(`document.querySelector('h1')?.textContent.includes('Good to have you back')`), 'login direct URL loads')
   await capture('login-1440.png')
-  assert(await evaluate(`!performance.getEntriesByType('resource').some(item => item.name.includes('/src/pages/immersive/') || item.name.includes('/deps/three'))`), 'login route does not load 3D modules')
+  assert(await evaluate(`!performance.getEntriesByType('resource').some(item => item.name.includes('/src/pages/immersive/Scene') || item.name.includes('/deps/three'))`), 'login route does not load 3D modules')
   await command('Page.navigate', { url: 'http://127.0.0.1:5173/dashboard' })
   assert(await waitFor(`location.pathname === '/login' && document.querySelector('h1')?.textContent.includes('Good to have you back')`), 'signed-out dashboard redirects to login')
   authenticated = true

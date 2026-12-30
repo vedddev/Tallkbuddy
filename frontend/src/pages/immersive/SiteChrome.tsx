@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Menu, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
@@ -15,15 +15,15 @@ const reference = [
   ['Troubleshooting', '/docs/troubleshooting'], ['Changelog', '/docs/changelog'],
 ] as const
 
-type Page = 'landing' | 'docs'
+type Page = 'landing' | 'docs' | 'auth'
 
 function Wordmark({ page }: { page: Page }) {
   const content = <><span><BrandMark /></span>TalkBuddy</>
   return page === 'landing' ? <a className="lp-wordmark" href="#top">{content}</a> : <Link className="lp-wordmark" to="/#top">{content}</Link>
 }
 
-/** The menu shared by the public pages. Landing sections are in-page links only on the landing page. */
-export function SiteHeader({ page }: { page: Page }) {
+/** The menu shared by the public pages. `action` replaces the sign-in button. */
+export function SiteHeader({ page, action }: { page: Page; action?: ReactNode }) {
   const { user } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -40,7 +40,7 @@ export function SiteHeader({ page }: { page: Page }) {
       {sections.map(([label, hash]) => page === 'landing' ? <a key={hash} href={hash} onClick={close}>{label}</a> : <Link key={hash} to={`/${hash}`} onClick={close}>{label}</Link>)}
       <Link to="/docs" aria-current={page === 'docs' ? 'true' : undefined} onClick={close}>Documentation</Link>
     </div>
-    <Link className="lp-button lp-button-small" to={user ? '/dashboard' : '/login'}>{user ? 'Open Workspace' : 'Sign in'}</Link>
+    {action ?? <Link className="lp-button lp-button-small" to={user ? '/dashboard' : '/login'}>{user ? 'Open Workspace' : 'Sign in'}</Link>}
     <button ref={menuButton} className="lp-menu-button" type="button" aria-label="Toggle menu" aria-expanded={menuOpen} aria-controls="lp-menu" onClick={() => setMenuOpen(!menuOpen)}>
       {menuOpen ? <X size={22} /> : <Menu size={22} />}
     </button>

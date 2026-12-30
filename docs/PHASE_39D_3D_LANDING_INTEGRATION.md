@@ -163,3 +163,14 @@ Local checks: 244 frontend tests, TypeScript and the production build passed. Th
 - **Menu:** Escape closes the mobile menu on both pages. Troubleshooting and Changelog moved from the docs menu to the footer.
 
 `npm run test:docs-browser` checks the pages in a real browser and needs the dev server on port 5173.
+## Phase 39D.8 — sign in and register in the landing design (2026-12-30)
+
+`/login` and `/register` now use the landing page's header, type, gradient and buttons. Form fields, validation, safe return paths, invitation codes and API calls are unchanged.
+
+- **Themes:** a Light/Dark switch in the header. It sets the existing `talkbuddy-theme` preference, so the workspace opens in the same theme. New visitors still start in dark.
+- **Beside the form:** a greeting shown as captions, in German on sign in and Spanish on register. It is fixed example text, and is hidden below 961 px.
+- **Error message:** a failed sign-in no longer stays on screen when switching to register.
+- **Loading:** the page is now loaded on demand, like the other public pages.
+- **Reference:** the Dribbble search suggested for the dark theme returned an empty page to automated access, so no design from it was viewed or copied.
+
+`npm run test:auth-browser` checks both pages in both themes with made-up API answers. It needs the dev server on port 5173.
