@@ -7,7 +7,7 @@ const pages = [
   ['/dashboard'], ['/translate', 'Text Translation'], ['/microphone', 'Microphone Translator'], ['/meeting', 'Native Desktop Mode'],
   ['/meeting-intelligence', 'Meeting Intelligence'], ['/history', 'Saved sessions'], ['/history/session-0', 'Supplier call'],
   ['/glossary', 'Personal Glossary'], ['/diagnostics', 'Session diagnostics'], ['/settings', 'Your preferences'],
-  ['/help', 'How can we help?'], ['/profile', 'Your profile'], ['/workspace', 'Let’s get talking.'],
+  ['/help', 'How can we help?'], ['/profile', 'Asha Rao'], ['/workspace', 'Let’s get talking.'],
 ]
 
 await withBrowser({ name: `workspace-${theme}`, port: theme === 'light' ? 9234 : 9235, respond: mockApi }, async ({ evaluate, waitFor, assert, capture, resize, open, type, press, faintText, layoutFaults }) => {

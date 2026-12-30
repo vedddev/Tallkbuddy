@@ -8,6 +8,7 @@ const messages = [['Der Liefertermin ist jetzt der 14. März.', 'The delivery da
   .map(([original_text, translated_text], index) => ({ id: `message-${index}`, original_text, translated_text, detected_language: 'de', created_at: at(index) }))
 const terms = [['Lager', 'warehouse', 'de', 'en'], ['Bracket L2', 'Bracket L2', null, null]]
   .map(([source_term, preferred_translation, source_language, target_language], index) => ({ id: `term-${index}`, source_term, preferred_translation, source_language, target_language, case_sensitive: false, created_at: at(0), updated_at: at(0) }))
+let picture = null
 const page = items => ({ total: items.length, limit: 50, offset: 0, items })
 
 export function mockApi({ url, method, postData }) {
@@ -16,6 +17,11 @@ export function mockApi({ url, method, postData }) {
   if (pathname === '/api/health') return ok({ status: 'ok' })
   if (pathname === '/api/auth/me' || pathname === '/api/auth/login') return ok(user)
   if (pathname === '/api/auth/logout') return ok({ message: 'Signed out' })
+  if (pathname === '/api/profile/picture') {
+    if (method === 'PUT') picture = JSON.parse(postData).image
+    if (method === 'DELETE') picture = null
+    return ok({ image: picture })
+  }
   if (pathname === '/api/preferences') {
     if (method === 'PATCH') preferences = { ...preferences, ...JSON.parse(postData) }
     return ok(preferences)

@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { NavigationSafetyProvider } from './contexts/NavigationSafetyContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { FeatureMemoryProvider } from './contexts/FeatureMemoryContext'
+import { ProfilePictureProvider } from './contexts/ProfilePictureContext'
 import { OnboardingProvider } from './contexts/OnboardingContext'
 import { OverviewPage } from './pages/OverviewPage'
 import { TranslatePage } from './pages/TranslatePage'
@@ -49,7 +50,7 @@ function PrivateLayout() {
   const location = useLocation()
   if (loading) return <TalkBuddyLoader label="Checking your session" fullPage />
   if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
-  return <NavigationSafetyProvider><OnboardingProvider><WorkspaceErrorBoundary route={location.pathname}><AppShell><Suspense fallback={<TalkBuddyLoader label="Loading workspace" />}><Outlet /></Suspense></AppShell></WorkspaceErrorBoundary></OnboardingProvider></NavigationSafetyProvider>
+  return <NavigationSafetyProvider><ProfilePictureProvider key={user.id}><OnboardingProvider><WorkspaceErrorBoundary route={location.pathname}><AppShell><Suspense fallback={<TalkBuddyLoader label="Loading workspace" />}><Outlet /></Suspense></AppShell></WorkspaceErrorBoundary></OnboardingProvider></ProfilePictureProvider></NavigationSafetyProvider>
 }
 
 function WorkspaceRoute() {

@@ -172,6 +172,11 @@
   .tile-warm { border-color: transparent; background: radial-gradient(90% 90% at 100% 0%, var(--glow-peach), transparent 90%), radial-gradient(90% 100% at 0% 100%, var(--glow-sky), transparent 90%), var(--glow-lilac); background-origin: border-box; }
   .tile-cool { border-color: transparent; background: radial-gradient(100% 100% at 100% 0%, var(--glow-lilac), transparent 90%), var(--glow-sky); background-origin: border-box; }
   .tile-warm .text-muted, .tile-cool .text-muted { color: color-mix(in srgb, var(--color-text) 78%, transparent); }
+  .profile-cover { height: clamp(7rem, 16vw, 11rem); color: color-mix(in srgb, var(--color-surface) 45%, transparent); background: radial-gradient(60% 120% at 88% 0%, #ffc09c, transparent), radial-gradient(60% 130% at 12% 100%, #7fb0ff, transparent), #a98bff; }
+  .dark .profile-cover { color: rgb(255 255 255 / .12); background: radial-gradient(60% 120% at 88% 0%, #8a4a3a, transparent), radial-gradient(60% 130% at 12% 100%, #2a57ad, transparent), #4b2f96; }
+  .profile-cover svg { width: 100%; height: 100%; }
+  .profile-avatar { display: grid; place-items: center; flex: none; width: 7.5rem; height: 7.5rem; border: 6px solid var(--color-surface); border-radius: 50%; background: #6a3df0; color: #fff; font-size: 2.5rem; font-weight: 600; letter-spacing: -.04em; }
+  .profile-camera { position: absolute; right: 0; bottom: 0; width: 2.75rem; padding: 0; }
   .page-enter { animation: page-enter var(--motion-standard) ease-out both; }
   .dialog-enter[open] { animation: dialog-enter var(--motion-standard) ease-out both; }
   .command-palette[open] { animation: dialog-enter var(--motion-standard) ease-out both; }

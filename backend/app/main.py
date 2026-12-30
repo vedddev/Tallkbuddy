@@ -26,6 +26,7 @@ from app.api.glossary import router as glossary_router
 from app.api.meetings import router as meetings_router
 from app.api.history import router as history_router
 from app.api.preferences import router as preferences_router
+from app.api.profile import router as profile_router
 from app.api.translation_sessions import router as translation_sessions_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
@@ -184,6 +185,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(auth_router, prefix="/api")
     application.include_router(ai_router, prefix="/api")
     application.include_router(preferences_router, prefix="/api")
+    application.include_router(profile_router, prefix="/api")
     application.include_router(glossary_router, prefix="/api")
     application.include_router(meetings_router, prefix="/api")
     application.include_router(translation_sessions_router, prefix="/api")
