@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo } from 'react'
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useLocation } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { TalkBuddyLoader } from './components/TalkBuddyLoader'
+import { WakingNotice } from './components/WakingNotice'
 import { WorkspaceErrorBoundary } from './components/WorkspaceErrorBoundary'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { NavigationSafetyProvider } from './contexts/NavigationSafetyContext'
@@ -29,7 +30,12 @@ function PageMetadata() {
   return null
 }
 
-function RootLayout() { return <><PageMetadata /><Outlet /></> }
+function RootLayout() {
+  const { pathname } = useLocation()
+  // The landing page and documentation work without the server.
+  const needsServer = pathname !== '/' && !pathname.startsWith('/docs')
+  return <><PageMetadata /><Outlet />{needsServer && <WakingNotice />}</>
+}
 
 const MeetingPage = lazy(() => import('./pages/MeetingPage').then((module) => ({ default: module.MeetingPage })))
 const WorkspacePage = lazy(() => import('./pages/WorkspacePage').then((module) => ({ default: module.WorkspacePage })))

@@ -38,8 +38,10 @@ export async function withBrowser({ name, port, respond }, run) {
     socket.onmessage = event => {
       const message = JSON.parse(event.data)
       if (message.method === 'Fetch.requestPaused') {
-        const { status, body } = respond(message.params.request)
-        void command('Fetch.fulfillRequest', { requestId: message.params.requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }).catch(error => errors.push(String(error)))
+        void Promise.resolve(respond(message.params.request)).then(({ status, body }) => command('Fetch.fulfillRequest', { requestId: message.params.requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') })).catch(error => {
+          // The page can move on while a delayed reply is waiting.
+          if (!String(error).includes('Invalid InterceptionId')) errors.push(String(error))
+        })
       }
       if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text)
       if (pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id) }

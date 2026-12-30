@@ -1,3 +1,4 @@
+import { serverAnswered } from './serverWake'
 import { apiBase, apiRequest } from './api'
 import type { CaptureTiming, SocketRoundTripTiming } from './latency'
 import type { Language, SocketMessage, SourceLanguage } from './types'
@@ -139,6 +140,7 @@ export class TranslationSocket {
       socket.onmessage = (event) => {
         if (this.socket !== socket) return
         const receivedAtMs = performance.now()
+        serverAnswered()
         let message: SocketMessage
         try {
           message = JSON.parse(event.data) as SocketMessage

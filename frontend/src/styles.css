@@ -181,6 +181,12 @@
   .dark .profile-cover { color: rgb(255 255 255 / .12); background: radial-gradient(60% 120% at 88% 0%, #8a4a3a, transparent), radial-gradient(60% 130% at 12% 100%, #2a57ad, transparent), #4b2f96; }
   .profile-cover svg { width: 100%; height: 100%; }
   .profile-avatar { display: grid; place-items: center; flex: none; width: 7.5rem; height: 7.5rem; border: 6px solid var(--color-surface); border-radius: 50%; background: #6a3df0; color: #fff; font-size: 2.5rem; font-weight: 600; letter-spacing: -.04em; }
+  .waking-region { position: fixed; z-index: 60; inset: auto 1rem 1.5rem; display: grid; justify-items: center; pointer-events: none; }
+  .waking-notice { display: flex; align-items: center; gap: 1rem; max-width: 27rem; padding: 1rem 1.4rem; border-radius: 1.5rem; background: var(--color-surface); color: var(--color-text); box-shadow: 0 0 0 1px var(--color-border), var(--shadow-popover); animation: page-enter .3s ease-out; }
+  .waking-bars { display: flex; flex: none; align-items: center; gap: .2rem; height: 1.75rem; }
+  .waking-bars i { width: .25rem; height: 100%; border-radius: 1rem; background: var(--color-accent); transform: scaleY(.3); animation: waking 1.2s ease-in-out infinite alternate; }
+  .waking-bars i:nth-child(2) { animation-delay: -.9s; } .waking-bars i:nth-child(3) { animation-delay: -.4s; } .waking-bars i:nth-child(4) { animation-delay: -.7s; }
+  @keyframes waking { to { transform: scaleY(1); } }
   .profile-camera { position: absolute; right: 0; bottom: 0; width: 2.75rem; padding: 0; }
   .page-enter { animation: page-enter var(--motion-standard) ease-out both; }
   .dialog-enter[open] { animation: dialog-enter var(--motion-standard) ease-out both; }

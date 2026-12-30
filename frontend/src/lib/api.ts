@@ -1,4 +1,5 @@
 import type { GlossaryEntry, Language, Page, Preferences, SessionDetail, SourceLanguage, TranslationSession, User } from './types'
+import { isGatewayStatus, waitForServer } from './serverWake'
 import type { MeetingAnswer, MeetingReport, MeetingSnapshot } from './meetingIntelligence'
 
 const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim()
@@ -35,6 +36,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     headers['X-CSRF-Token'] = token
   }
   let response: Response
+  const done = waitForServer()
+  let answered = false
   try {
     response = await fetch(new URL(path, apiBase), {
       method,
@@ -43,10 +46,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       body: options.body === undefined ? undefined : options.body instanceof FormData ? options.body : JSON.stringify(options.body),
       signal: options.signal,
     })
+    answered = !isGatewayStatus(response.status)
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
     throw new ApiError(0, 'Cannot reach TalkBuddy. Check your connection and try again.')
-  }
+  } finally { done(answered) }
   if (response.status === 204) return undefined as T
   const content = await response.json().catch(() => null) as { detail?: unknown } | null
   if (!response.ok) {
@@ -57,6 +61,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       ? detail
       : Array.isArray(detail)
         ? detail.map((item) => item.msg).filter(Boolean).join('. ')
+        : isGatewayStatus(response.status) ? 'TalkBuddy is still waking up. Wait a moment and try again.'
         : response.status === 429 ? 'Too many attempts. Please wait and try again.' : 'Something went wrong. Please try again.'
     throw new ApiError(response.status, message || 'Something went wrong. Please try again.')
   }

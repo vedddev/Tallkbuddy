@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError } from '../lib/api'
+import { isGatewayStatus, waitForServer } from '../lib/serverWake'
 import type { User } from '../lib/types'
 
 interface AuthState {
@@ -13,9 +14,24 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null)
 let pendingSessionProbe: Promise<User> | null = null
 
+/** A waking server can first reply with gateway errors. Those say nothing about the session, so ask again for a while. */
+async function probeSession(): Promise<User> {
+  const giveUpAt = Date.now() + 90_000
+  const done = waitForServer()
+  try {
+    for (;;) {
+      try { return await api.me() }
+      catch (error) {
+        if (!(error instanceof ApiError && isGatewayStatus(error.status)) || Date.now() > giveUpAt) throw error
+        await new Promise((resolve) => setTimeout(resolve, 3_000))
+      }
+    }
+  } finally { done(false) }
+}
+
 function checkExistingSession(): Promise<User> {
   if (!pendingSessionProbe) {
-    const probe = api.me()
+    const probe = probeSession()
     pendingSessionProbe = probe
     // React StrictMode remounts effects in development. Share only the pending
     // request; a later mount must revalidate the cookie with the backend.
