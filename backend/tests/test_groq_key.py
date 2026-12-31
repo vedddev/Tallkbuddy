@@ -108,10 +108,10 @@ def stored(harness: AuthHarness) -> list[tuple]:
 
 
 def test_own_key_is_used_replaced_and_removed(logged_in: AuthHarness, groq: type[FakeGroq], caplog: pytest.LogCaptureFixture) -> None:
-    assert logged_in.client.get(URL).json() == {"available": True, "last4": None}
+    assert logged_in.client.get(URL).json() == {"available": True, "last4": None, "free_use_percent": None}
     assert translate(logged_in).status_code == 200
     response = save(logged_in, f"  {KEY}\n")
-    assert response.status_code == 200 and response.json() == {"available": True, "last4": "WXYZ"}
+    assert response.status_code == 200 and response.json() == {"available": True, "last4": "WXYZ", "free_use_percent": None}
     assert translate(logged_in).status_code == 200
     assert save(logged_in, OTHER).json()["last4"] == "9876"
     assert translate(logged_in).status_code == 200
@@ -186,7 +186,7 @@ def test_copied_ciphertext_does_not_work_for_another_user() -> None:
 
 def test_feature_is_off_without_a_master_key(logged_in: AuthHarness, groq: type[FakeGroq], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(logged_in.client.app.state.settings, "user_key_encryption_key", None)
-    assert logged_in.client.get(URL).json() == {"available": False, "last4": None}
+    assert logged_in.client.get(URL).json() == {"available": False, "last4": None, "free_use_percent": None}
     assert save(logged_in).status_code == 404
     assert translate(logged_in).status_code == 200
     assert groq.used == ["shared-key"]

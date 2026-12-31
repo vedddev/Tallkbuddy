@@ -26,7 +26,7 @@ export function mockApi({ url, method, postData }) {
       groqKey = key.slice(-4)
     }
     if (method === 'DELETE') groqKey = null
-    return ok({ available: true, last4: groqKey })
+    return ok({ available: true, last4: groqKey, free_use_percent: groqKey ? null : 42 })
   }
   if (pathname === '/api/profile/picture') {
     if (method === 'PUT') picture = JSON.parse(postData).image

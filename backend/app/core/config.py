@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr | None = None
     # Turns on users' own Groq keys. Changing it makes saved keys unreadable.
     user_key_encryption_key: SecretStr | None = None
+    # Groq requests a day for each user without an own key. Unset means no limit.
+    free_daily_requests: int | None = Field(default=None, ge=1)
     # Both are needed to email password reset links.
     brevo_api_key: SecretStr | None = None
     email_from: str | None = None
@@ -104,6 +106,11 @@ class Settings(BaseSettings):
         """Require HTTPS cookies in production while allowing local HTTP development."""
 
         return self.app_env == "production" or self.auth_cookie_secure is True
+
+    @field_validator("free_daily_requests", mode="before")
+    @classmethod
+    def blank_means_no_limit(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("user_key_encryption_key", "brevo_api_key")
     @classmethod

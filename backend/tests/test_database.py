@@ -35,6 +35,7 @@ def test_model_tables_constraints_and_timestamps() -> None:
         "beta_invitations",
         "profile_pictures",
         "provider_keys",
+        "free_use",
     }
 
     users = Base.metadata.tables["users"]
@@ -59,6 +60,7 @@ def test_model_tables_constraints_and_timestamps() -> None:
         "beta_invitations": ("used_by_user_id", "users.id"),
         "profile_pictures": ("user_id", "users.id"),
         "provider_keys": ("user_id", "users.id"),
+        "free_use": ("user_id", "users.id"),
     }
     for table_name, (column_name, target) in expected_foreign_keys.items():
         table = Base.metadata.tables[table_name]
@@ -200,7 +202,7 @@ def test_initial_migration_emits_expected_postgresql_schema() -> None:
     assert "CREATE UNIQUE INDEX ix_users_email" in result.stdout
     assert "CREATE UNIQUE INDEX ix_user_sessions_token_hash" in result.stdout
     assert "UNIQUE (user_id)" in result.stdout
-    assert result.stdout.count("ON DELETE CASCADE") == 8
+    assert result.stdout.count("ON DELETE CASCADE") == 9
     assert "ADD COLUMN parent_session_id UUID" in result.stdout
     assert "fk_user_sessions_parent_session_id" in result.stdout
     assert "CREATE INDEX ix_user_sessions_parent_session_id" in result.stdout

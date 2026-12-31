@@ -22,6 +22,7 @@ from app.ai.service import (
     AIService,
     AIUserKeyError,
     ai_service_context,
+    daily_limit,
     user_key_or_error,
 )
 from app.ai.languages import normalize_detected_language
@@ -430,7 +431,7 @@ async def _process_chunk(
                             original=transcription.text if transcription else None,
                             detected_language=detected_source)
     except AIUserKeyError as exc:
-        sent = await _error(websocket, "user_key_failed", exc.public_detail, exc.recoverable,
+        sent = await _error(websocket, exc.code, exc.public_detail, exc.recoverable,
                             chunk_id=chunk_id if transcription else None,
                             original=transcription.text if transcription else None,
                             detected_language=detected_source)
@@ -675,6 +676,8 @@ async def translate_websocket(
                                 )
                             )
                             service.metrics = metrics
+                            if user_key is None:
+                                service.before_request = daily_limit(settings, user_id)
                         except AIUserKeyError as exc:
                             await _error(websocket, "user_key_failed", exc.public_detail, False)
                             await _close(websocket, 1011)

@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, SecretStr
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.free_use import free_use_percent
 from app.ai.user_keys import UserKeyInvalid, UserKeyUnchecked, check_groq_key, encrypt_key
 from app.api.ai import require_ai_quota
 from app.api.auth import require_trusted_origin
@@ -26,6 +27,8 @@ class KeyUpdate(BaseModel):
 class KeyStatus(BaseModel):
     available: bool
     last4: str | None = None
+    # Share of today's free limit used; None without a limit or with an own key.
+    free_use_percent: int | None = None
 
 
 @router.get("", response_model=KeyStatus)
@@ -39,7 +42,10 @@ async def read_key_status(
     if request.app.state.settings.user_key_encryption_key is None:
         return KeyStatus(available=False)
     saved = await db.get(ProviderKey, user.id)
-    return KeyStatus(available=True, last4=saved.last4 if saved else None)
+    if saved:
+        return KeyStatus(available=True, last4=saved.last4)
+    limit = request.app.state.settings.free_daily_requests
+    return KeyStatus(available=True, free_use_percent=await free_use_percent(db, user.id, limit) if limit else None)
 
 
 @router.put("", response_model=KeyStatus, dependencies=[Depends(require_trusted_origin)])

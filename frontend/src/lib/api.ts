@@ -12,6 +12,9 @@ export function resolveApiBase(configured: string | undefined, currentOrigin: st
 }
 export const apiBase = resolveApiBase(configuredBase, window.location.origin, import.meta.env.PROD)
 
+/** `free_use_percent` is the share of today's free limit used; null without a limit or with an own key. */
+export type GroqKeyStatus = { available: boolean; last4: string | null; free_use_percent: number | null }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message)
@@ -85,8 +88,8 @@ export const api = {
   forgotPassword: (email: string) => apiRequest<{ message: string }>('/api/auth/forgot-password', { method: 'POST', body: { email } }),
   resetPassword: (token: string, password: string) => apiRequest<{ message: string }>('/api/auth/reset-password', { method: 'POST', body: { token, password } }),
   logout: () => apiRequest<{ message: string }>('/api/auth/logout', { method: 'POST' }),
-  groqKey: () => apiRequest<{ available: boolean; last4: string | null }>('/api/profile/groq-key'),
-  saveGroqKey: (api_key: string) => apiRequest<{ available: boolean; last4: string | null }>('/api/profile/groq-key', { method: 'PUT', body: { api_key } }),
+  groqKey: () => apiRequest<GroqKeyStatus>('/api/profile/groq-key'),
+  saveGroqKey: (api_key: string) => apiRequest<GroqKeyStatus>('/api/profile/groq-key', { method: 'PUT', body: { api_key } }),
   removeGroqKey: () => apiRequest<void>('/api/profile/groq-key', { method: 'DELETE' }),
   picture: () => apiRequest<{ image: string | null }>('/api/profile/picture'),
   savePicture: (image: string) => apiRequest<void>('/api/profile/picture', { method: 'PUT', body: { image } }),

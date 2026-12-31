@@ -1,13 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Trash2 } from 'lucide-react'
-import { api } from '../lib/api'
+import { api, type GroqKeyStatus } from '../lib/api'
 import { Button, Card, Input, StatusIndicator } from './ui/Primitives'
 
 const problem = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 
+/** The server's day starts at midnight UTC. */
+const resetTime = () => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date().setUTCHours(24, 0, 0, 0))
+
 /** Lets someone run TalkBuddy on their own Groq account. The key is sent once and never comes back to the browser. */
 export function GroqKeyCard() {
-  const [status, setStatus] = useState<{ available: boolean; last4: string | null } | null>(null)
+  const [status, setStatus] = useState<GroqKeyStatus | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [key, setKey] = useState('')
   const [editing, setEditing] = useState(false)
@@ -31,7 +34,7 @@ export function GroqKeyCard() {
   const remove = async () => {
     if (busy || !window.confirm('Remove your Groq key? TalkBuddy will use its shared key again.')) return
     setBusy('remove'); setError('')
-    try { await api.removeGroqKey(); setStatus({ available: true, last4: null }) }
+    try { await api.removeGroqKey(); setStatus(await api.groqKey().catch(() => ({ available: true, last4: null, free_use_percent: null }))) }
     catch (cause) { setError(problem(cause, 'The key could not be removed. Please retry.')) }
     finally { setBusy(null) }
   }
@@ -39,6 +42,7 @@ export function GroqKeyCard() {
   if (status ? !status.available : !loadFailed) return null
   return <Card id="groq-key" className="p-5"><h2 className="text-sm font-semibold">Your Groq key</h2>
     <p className="mt-1 text-xs leading-5 text-muted">Optional. Use your own Groq account for transcription, translation and meeting summaries. Groq bills any usage to you.</p>
+    {status && status.free_use_percent !== null && !status.last4 && <p className="mt-3 text-sm">You've used <strong>{status.free_use_percent}%</strong> of today's free limit. It resets at {resetTime()}. With your own key, this limit doesn't apply.</p>}
     {!status ? <p className="mt-4 text-sm text-muted">Your key status could not be loaded. Reload the page to try again.</p>
       : status.last4 && !editing ? <><div className="mt-5"><StatusIndicator label={`Using your key ending in ${status.last4}`} tone="success" /></div>
         {error && <p role="alert" className="mt-3 text-sm text-[var(--color-danger)]">{error}</p>}

@@ -1,9 +1,9 @@
 """TalkBuddy database schema."""
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, LargeBinary, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -117,6 +117,16 @@ class ProviderKey(Base):
     encrypted_key: Mapped[str] = mapped_column(String(1000), nullable=False)
     last4: Mapped[str] = mapped_column(String(4), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class FreeUse(Base):
+    """Requests a user made on the shared Groq key on `day` (UTC). One row per user."""
+
+    __tablename__ = "free_use"
+
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    requests: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class UserPreference(Base):

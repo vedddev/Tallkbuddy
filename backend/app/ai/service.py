@@ -7,7 +7,7 @@ import re
 import wave
 from io import BytesIO
 from time import perf_counter
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from uuid import UUID
@@ -17,6 +17,7 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
 
+from app.ai.free_use import take_free_request
 from app.ai.languages import LANGUAGE_NAMES, normalize_detected_language, whisper_language_code
 from app.ai.schemas import TranscriptionResponse, TranslationResponse
 from app.ai.user_keys import UserKeyUnreadable, load_user_key
@@ -89,11 +90,19 @@ class AIUserKeyError(AIProviderFailure):
     """The user's own key failed. The shared key is deliberately not used instead."""
 
     status_code = 400
+    code = "user_key_failed"
 
     def __init__(self, public_detail: str, recoverable: bool = False) -> None:
         super().__init__(public_detail)
         self.public_detail = public_detail
         self.recoverable = recoverable
+
+
+class AIDailyLimitError(AIUserKeyError):
+    """The user has no free requests left today. Their own key would let them continue."""
+
+    status_code = 429
+    code = "daily_limit"
 
 
 class AINoSpeechError(AIProviderFailure):
@@ -156,10 +165,14 @@ class AIService:
         self.provider_slots = provider_slots
         self.metrics = metrics
         self.own_key = own_key
+        # Called before every Groq request; raises when the user may not make it.
+        self.before_request: Callable[[], Awaitable[None]] | None = None
 
     @asynccontextmanager
     async def _provider_slot(self) -> AsyncIterator[None]:
         if self.provider_slots is None:
+            if self.before_request is not None:
+                await self.before_request()
             yield
             return
         try:
@@ -171,6 +184,8 @@ class AIService:
                 self.metrics.increment("queue_overflows")
             raise AIProviderUnavailable("AI provider capacity exhausted") from None
         try:
+            if self.before_request is not None:
+                await self.before_request()
             yield
         finally:
             self.provider_slots.release()
@@ -359,6 +374,23 @@ async def user_key_or_error(db: AsyncSession, user_id: UUID, settings: Settings)
         raise AIUserKeyError("Your saved Groq key can't be read. Add it again in Settings.") from None
 
 
+def daily_limit(settings: Settings, user_id: UUID) -> Callable[[], Awaitable[None]] | None:
+    """Count a user's requests on the shared key. Not for people who use their own key."""
+
+    limit = settings.free_daily_requests
+    if limit is None:
+        return None
+
+    async def count_request() -> None:
+        if not await take_free_request(user_id, limit):
+            raise AIDailyLimitError(
+                "You've used today's free limit. Try again tomorrow." if settings.user_key_encryption_key is None
+                else "You've used today's free limit. Add your own Groq key in Settings to keep going, or try again tomorrow."
+            )
+
+    return count_request
+
+
 async def get_ai_service(
     connection: HTTPConnection,
     authenticated: AuthenticatedSession = Depends(require_authenticated_session),
@@ -371,4 +403,6 @@ async def get_ai_service(
         await user_key_or_error(db, authenticated.user.id, connection.app.state.settings),
     ) as service:
         service.metrics = connection.app.state.metrics
+        if not service.own_key:
+            service.before_request = daily_limit(connection.app.state.settings, authenticated.user.id)
         yield service
