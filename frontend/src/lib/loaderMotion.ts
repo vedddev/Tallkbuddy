@@ -1,8 +1,7 @@
 export const LOOP_MS = 2000
 const BALL = '#070708'
-// Same violet and five audio strokes as public/favicon.svg.
-const LOGO = '#8B5CF6'
-export const AUDIO_BARS = 'M11 29v6M21 20v24M32 13v38M43 23v18M53 29v6'
+// The violet under the logo in pages/immersive/BrandMark.tsx.
+const LOGO = '#6a3df0'
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value))
 const quintic = (value: number) => {
@@ -17,14 +16,12 @@ function blend(from: string, to: string, amount: number): string {
   return `rgb(${channel(16)} ${channel(8)} ${channel(0)})`
 }
 
-// A circle and rounded square have the same 32-point topology. Catmull-Rom
-// controls keep the interpolated SVG boundary smooth at every frame.
+// The ball draws in slightly as the logo fades in over it, so no edge shows around the bubble.
 function outline(morph: number): string {
-  const exponent = 2 + 4 * morph
+  const radius = 28 - 6 * morph
   const points = Array.from({ length: 32 }, (_, index) => {
     const angle = index * Math.PI / 16
-    const curve = (value: number) => Math.sign(value) * Math.abs(value) ** (2 / exponent)
-    return [32 + 28 * curve(Math.cos(angle)), 32 + 28 * curve(Math.sin(angle))]
+    return [32 + radius * Math.cos(angle), 32 + radius * Math.sin(angle)]
   })
   const point = (index: number) => points[(index + points.length) % points.length]
   const format = (value: number) => value.toFixed(2)
@@ -50,7 +47,7 @@ export function loaderFrameAt(elapsedMs: number) {
   return {
     path: outline(morph),
     color: blend(BALL, LOGO, morph),
-    barsOpacity: morph,
+    logoOpacity: morph,
     transform: `translate(60 ${82 - 55 * height}) scale(${(.75 * scaleX).toFixed(4)} ${(.75 * scaleY).toFixed(4)}) translate(-32 -32)`,
     shadowRadius: 22 - 8 * height,
     shadowHeight: 3.5 - 1.5 * height,

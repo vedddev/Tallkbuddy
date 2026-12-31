@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="TalkBuddy">
-  <rect width="64" height="64" rx="15" fill="#8B5CF6"/>
-  <g fill="none" stroke="#0F0F15" stroke-linecap="round" stroke-width="5">
-    <path d="M11 29v6M21 20v24M32 13v38M43 23v18M53 29v6"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 42 42" role="img" aria-label="TalkBuddy">
+  <defs>
+    <radialGradient id="cool" cx=".1" cy="0" r=".8"><stop stop-color="#5aa2f7"/><stop offset="1" stop-color="#5aa2f7" stop-opacity="0"/></radialGradient>
+    <radialGradient id="warm" cx=".95" cy=".95" r=".75"><stop stop-color="#ffb37a"/><stop offset=".45" stop-color="#f4606c"/><stop offset="1" stop-color="#f4606c" stop-opacity="0"/></radialGradient>
+    <path id="bubble" d="M24 4.5C35.6 4.5 44 12.3 44 23S35.6 41.5 24 41.5c-2.3 0-4.5-.3-6.5-.9L8.8 44.4A1.5 1.5 0 0 1 6.7 42.7L8 35.3C5.5 32 4 27.8 4 23 4 12.3 12.4 4.5 24 4.5z"/>
+  </defs>
+  <use href="#bubble" fill="#6a3df0"/>
+  <use href="#bubble" fill="url(#cool)"/>
+  <use href="#bubble" fill="url(#warm)"/>
+  <g fill="#fff"><rect x="15.5" y="16" width="5" height="13" rx="2.5"/><rect x="27.5" y="16" width="5" height="13" rx="2.5"/></g>
 </svg>

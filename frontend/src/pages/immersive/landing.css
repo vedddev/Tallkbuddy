@@ -41,8 +41,7 @@ html:has(.landing) { scroll-behavior: smooth; background: #fff; scrollbar-color:
 .lp-header { position: sticky; z-index: 50; top: 0; display: flex; align-items: center; height: var(--header); pointer-events: none; }
 .lp-nav { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1.5rem; height: 3.5rem; padding-inline: 0.7rem 0.45rem; border: 1px solid rgb(255 255 255 / 0.8); border-radius: 1.75rem; background: rgb(255 255 255 / 0.9); backdrop-filter: blur(20px) saturate(1.5); box-shadow: 0 0.4rem 1.5rem rgb(40 28 90 / 0.1); pointer-events: auto; }
 .lp-wordmark { display: inline-flex; align-items: center; justify-self: start; gap: 0.6rem; font-size: 1.15rem; font-weight: 650; letter-spacing: -0.03em; white-space: nowrap; }
-.lp-wordmark span { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--violet); color: #fff; }
-.lp-wordmark svg { width: 1.2rem; height: 1.2rem; }
+.lp-wordmark svg { flex: none; width: 2.25rem; height: 2.25rem; }
 .lp-links { display: flex; gap: clamp(1.1rem, 2.4vw, 2.2rem); color: #45425a; font-size: 0.97rem; font-weight: 500; white-space: nowrap; }
 .lp-links a:hover, .lp-links a[aria-current] { color: var(--violet); }
 .lp-nav > .lp-button { justify-self: end; }

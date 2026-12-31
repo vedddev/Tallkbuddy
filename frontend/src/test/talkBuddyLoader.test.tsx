@@ -6,14 +6,14 @@ import { loaderFrameAt } from '../lib/loaderMotion'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.pushState({}, '', '/') })
 
-it('morphs the existing violet mark through a continuous two-second bounce', () => {
+it('turns the ball into the logo through a continuous two-second bounce', () => {
   const ground = loaderFrameAt(0)
   const rise = loaderFrameAt(500)
   const apex = loaderFrameAt(1000)
   const descent = loaderFrameAt(1500)
   expect(ground).toEqual(loaderFrameAt(2000))
   expect(ground.color).toBe('rgb(7 7 8)')
-  expect(apex.color).toBe('rgb(139 92 246)')
+  expect(apex.color).toBe('rgb(106 61 240)')
   expect(apex.morph).toBe(1)
   expect(ground.morph).toBe(0)
   expect(ground.height).toBe(0)
@@ -49,13 +49,14 @@ it('cancels the scheduled frame on unmount and has no visible loading text', () 
   expect(scheduled.has(nextId)).toBe(false)
 })
 
-it('uses a static violet logo and schedules no frames for reduced motion', () => {
+it('shows the finished logo and schedules no frames for reduced motion', () => {
   const schedule = vi.fn()
   vi.stubGlobal('requestAnimationFrame', schedule)
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   const view = render(<TalkBuddyLoader />)
   const mark = view.container.querySelector('svg g path')
-  expect(mark?.getAttribute('fill')).toBe('rgb(139 92 246)')
+  expect(mark?.getAttribute('fill')).toBe('rgb(106 61 240)')
+  expect(view.container.querySelector('svg g g')).toHaveAttribute('opacity', '1')
   expect(schedule).not.toHaveBeenCalled()
 })
 

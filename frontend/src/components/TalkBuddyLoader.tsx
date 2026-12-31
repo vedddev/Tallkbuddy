@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { AUDIO_BARS, LOOP_MS, loaderFrameAt } from '../lib/loaderMotion'
+import { LOOP_MS, loaderFrameAt } from '../lib/loaderMotion'
+import { BrandMarkShapes } from '../pages/immersive/BrandMark'
 
 export function TalkBuddyLoader({ label = 'Loading', fullPage = false }: { label?: string; fullPage?: boolean }) {
   const groupRef = useRef<SVGGElement>(null)
   const shapeRef = useRef<SVGPathElement>(null)
-  const barsRef = useRef<SVGPathElement>(null)
+  const logoRef = useRef<SVGGElement>(null)
   const shadowRef = useRef<SVGEllipseElement>(null)
 
   useEffect(() => {
@@ -13,7 +14,7 @@ export function TalkBuddyLoader({ label = 'Loading', fullPage = false }: { label
       groupRef.current?.setAttribute('transform', frame.transform)
       shapeRef.current?.setAttribute('d', frame.path)
       shapeRef.current?.setAttribute('fill', frame.color)
-      barsRef.current?.setAttribute('opacity', String(frame.barsOpacity))
+      logoRef.current?.setAttribute('opacity', String(frame.logoOpacity))
       shadowRef.current?.setAttribute('rx', String(frame.shadowRadius))
       shadowRef.current?.setAttribute('ry', String(frame.shadowHeight))
       shadowRef.current?.setAttribute('opacity', String(frame.shadowOpacity))
@@ -52,7 +53,7 @@ export function TalkBuddyLoader({ label = 'Loading', fullPage = false }: { label
       <ellipse ref={shadowRef} cx="60" cy="114" rx={initial.shadowRadius} ry={initial.shadowHeight} fill="#000" opacity={initial.shadowOpacity} />
       <g ref={groupRef} transform={initial.transform}>
         <path ref={shapeRef} d={initial.path} fill={initial.color} stroke="var(--color-border)" strokeWidth=".55" />
-        <path ref={barsRef} d={AUDIO_BARS} fill="none" stroke="#0F0F15" strokeWidth="5" strokeLinecap="round" opacity="0" />
+        <g ref={logoRef} transform="scale(1.3333)" opacity="0"><BrandMarkShapes /></g>
       </g>
     </svg>
   </div>

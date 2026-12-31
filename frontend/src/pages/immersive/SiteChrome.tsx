@@ -18,7 +18,7 @@ const reference = [
 type Page = 'landing' | 'docs' | 'auth'
 
 function Wordmark({ page }: { page: Page }) {
-  const content = <><span><BrandMark /></span>TalkBuddy</>
+  const content = <><BrandMark />TalkBuddy</>
   return page === 'landing' ? <a className="lp-wordmark" href="#top">{content}</a> : <Link className="lp-wordmark" to="/#top">{content}</Link>
 }
 
