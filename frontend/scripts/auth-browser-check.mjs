@@ -1,4 +1,4 @@
-// Checks sign in and register in both themes. All API answers are made up here; no real account is used.
+// Checks sign in, register and password reset in both themes. All API answers are made up here; no real account is used.
 import { withBrowser } from './browser.mjs'
 import { mockApi } from './workspace-mock.mjs'
 
@@ -13,11 +13,13 @@ function respond(request) {
     signedIn = sent.at(-1).password === 'the-right-password'
     return signedIn ? { status: 200, body: user } : { status: 401, body: { detail: 'Incorrect email or password.' } }
   }
+  if (pathname === '/api/auth/forgot-password') return { status: 200, body: { message: 'ok' } }
+  if (pathname === '/api/auth/reset-password') return sent.at(-1).token === 'good-code' ? { status: 200, body: { message: 'ok' } } : { status: 400, body: { detail: 'This link has expired or was already used. Ask for a new one.' } }
   return signedIn ? mockApi(request) : { status: 401, body: { detail: 'Not authenticated' } }
 }
 
 await withBrowser({ name: 'auth', port: 9233, respond }, async ({ evaluate, waitFor, assert, capture, resize, open, type, press, faintText, layoutFaults }) => {
-  const pages = [['/login', 'Good to have you back.', 'login'], ['/register', 'Create your account.', 'register']]
+  const pages = [['/login', 'Good to have you back.', 'login'], ['/register', 'Create your account.', 'register'], ['/forgot-password', 'Reset your password.', 'forgot'], ['/reset-password#old-code', 'Choose a new password.', 'reset']]
   await resize(1440)
   await open(...pages[0])
   for (const theme of ['light', 'dark']) {
@@ -62,6 +64,27 @@ await withBrowser({ name: 'auth', port: 9233, respond }, async ({ evaluate, wait
   const registration = sent.find(({ pathname }) => pathname === '/api/auth/register')
   assert(registration.name === 'Taylor' && registration.invitation_code === 'sample-code', 'registration sends the name and invitation code')
   await capture('login-created-dark.png')
+
+  await open(...pages[0])
+  await focus('auth-email'); await type('taylor@example.invalid')
+  await evaluate(`document.querySelector('.auth-forgot').click()`)
+  assert(await waitFor(`document.querySelector('h1')?.textContent === 'Reset your password.' && document.getElementById('auth-email')?.value === 'taylor@example.invalid'`), 'forgot password keeps the typed email')
+  await evaluate(`document.querySelector('.auth-card form').requestSubmit()`)
+  assert(await waitFor(`document.querySelector('h1')?.textContent === 'Check your email.'`), 'asking for a link confirms it')
+  const sentFaint = await faintText('.auth-card')
+  assert(!sentFaint.length, `the confirmation is readable ${sentFaint.join('; ')}`)
+  await capture('forgot-sent-dark.png')
+  const change = async code => {
+    await evaluate(`location.href = 'about:blank'`)
+    await open('/reset-password#' + code, 'Choose a new password.')
+    await focus('auth-password'); await type('a-completely-new-password')
+    await evaluate(`document.querySelector('.auth-card form').requestSubmit()`)
+  }
+  await change('old-code')
+  assert(await waitFor(`document.querySelector('[role=alert]')?.textContent.includes('already used')`), 'a used link explains itself')
+  await capture('reset-error-dark.png')
+  await change('good-code')
+  assert(await waitFor(`location.pathname === '/login' && document.querySelector('.auth-success')?.textContent.startsWith('Password changed')`), 'a new password leads to sign in')
 
   await open(...pages[0])
   await focus('auth-email'); await type('taylor@example.invalid')

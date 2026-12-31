@@ -82,7 +82,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.auth_limiters = {
         "login": SlidingWindowRateLimiter(settings.auth_login_rate_limit, settings.auth_rate_window_seconds),
         "register": SlidingWindowRateLimiter(settings.auth_register_rate_limit, settings.auth_rate_window_seconds),
+        "forgot": SlidingWindowRateLimiter(5, settings.auth_rate_window_seconds),
+        "reset": SlidingWindowRateLimiter(10, settings.auth_rate_window_seconds),
     }
+    # Per address, so nobody can fill a person's inbox with reset emails.
+    application.state.password_reset_email_limiter = SlidingWindowRateLimiter(3, 3600)
     application.state.ai_user_limiter = SlidingWindowRateLimiter(settings.ai_user_rate_limit, settings.ai_rate_window_seconds)
     application.state.ai_interim_limiter = SlidingWindowRateLimiter(max(1, settings.ai_user_rate_limit // 2), settings.ai_rate_window_seconds)
     application.state.websocket_connections = ConnectionRegistry(settings.ws_max_connections_per_user, settings.ws_max_connections_total)

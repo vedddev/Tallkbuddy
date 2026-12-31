@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr | None = None
     # Turns on users' own Groq keys. Changing it makes saved keys unreadable.
     user_key_encryption_key: SecretStr | None = None
+    # Both are needed to email password reset links.
+    brevo_api_key: SecretStr | None = None
+    email_from: str | None = None
     groq_transcription_model: str = "whisper-large-v3-turbo"
     groq_translation_model: str = "openai/gpt-oss-20b"
     groq_timeout_seconds: float = Field(default=45.0, ge=1.0, le=120.0)
@@ -102,10 +105,14 @@ class Settings(BaseSettings):
 
         return self.app_env == "production" or self.auth_cookie_secure is True
 
-    @field_validator("user_key_encryption_key")
+    @field_validator("user_key_encryption_key", "brevo_api_key")
     @classmethod
     def blank_means_off(cls, value: SecretStr | None) -> SecretStr | None:
         return value if value and value.get_secret_value().strip() else None
+
+    @property
+    def password_reset_enabled(self) -> bool:
+        return self.brevo_api_key is not None and bool(self.email_from and self.email_from.strip())
 
     @property
     def registration_enabled(self) -> bool:

@@ -18,7 +18,7 @@ function PageMetadata() {
   useEffect(() => {
     const landing = pathname === '/'
     const docs = pathname === '/docs' || pathname.startsWith('/docs/')
-    document.title = landing ? 'TalkBuddy — Different languages. One conversation.' : docs ? 'Documentation | TalkBuddy' : `${pathname === '/dashboard' ? 'Dashboard' : pathname === '/login' ? 'Sign In' : pathname === '/register' ? 'Create Account' : 'Workspace'} | TalkBuddy`
+    document.title = landing ? 'TalkBuddy — Different languages. One conversation.' : docs ? 'Documentation | TalkBuddy' : `${pathname === '/dashboard' ? 'Dashboard' : pathname === '/login' ? 'Sign In' : pathname === '/register' ? 'Create Account' : pathname === '/forgot-password' || pathname === '/reset-password' ? 'Reset Password' : 'Workspace'} | TalkBuddy`
     const values = [
       ['meta[name="description"]', landing ? 'Translate conversations in real time, understand multilingual meetings, and communicate naturally with AI-powered interpretation.' : docs ? 'Practical TalkBuddy guides for interpretation, captions, privacy, and troubleshooting.' : 'Your private TalkBuddy translation workspace.'],
       ['meta[name="robots"]', landing || docs ? 'index,follow' : 'noindex,nofollow'],
@@ -48,6 +48,8 @@ const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage').then((modul
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then((module) => ({ default: module.HelpPage })))
 const AuthPage = lazy(() => import('./pages/AuthPage').then((module) => ({ default: module.AuthPage })))
+const ForgotPasswordPage = lazy(() => import('./pages/PasswordResetPage').then((module) => ({ default: module.ForgotPasswordPage })))
+const ResetPasswordPage = lazy(() => import('./pages/PasswordResetPage').then((module) => ({ default: module.ResetPasswordPage })))
 const DocumentationPage = lazy(() => import('./pages/DocumentationPage').then((module) => ({ default: module.DocumentationPage })))
 const ImmersiveLandingPage = lazy(() => import('./pages/immersive/ImmersiveLandingPage').then((module) => ({ default: module.ImmersiveLandingPage })))
 
@@ -74,6 +76,8 @@ function createRouter() {
     <Route path="/docs/:slug" element={<Suspense fallback={<TalkBuddyLoader label="Loading documentation" fullPage />}><DocumentationPage /></Suspense>} />
     <Route path="/login" element={<Suspense fallback={<TalkBuddyLoader label="Loading sign in" fullPage />}><AuthPage mode="login" /></Suspense>} />
     <Route path="/register" element={<Suspense fallback={<TalkBuddyLoader label="Loading registration" fullPage />}><AuthPage mode="register" /></Suspense>} />
+    <Route path="/forgot-password" element={<Suspense fallback={<TalkBuddyLoader label="Loading password reset" fullPage />}><ForgotPasswordPage /></Suspense>} />
+    <Route path="/reset-password" element={<Suspense fallback={<TalkBuddyLoader label="Loading password reset" fullPage />}><ResetPasswordPage /></Suspense>} />
     <Route element={<PrivateLayout />}>
       <Route path="/dashboard" element={<OverviewPage />} />
       <Route path="/overview" element={<Navigate to="/dashboard" replace />} />

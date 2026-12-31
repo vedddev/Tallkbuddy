@@ -3,11 +3,25 @@
 import logging
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import AuthenticatedSession, require_csrf, require_current_user
-from app.auth.schemas import LoginRequest, MessageResponse, RegistrationRequest, UserResponse
+from app.auth.password_reset import (
+    RESET_MINUTES,
+    InvalidResetLink,
+    create_reset_token,
+    find_reset_user,
+    reset_password,
+)
+from app.auth.schemas import (
+    ForgotPasswordRequest,
+    LoginRequest,
+    MessageResponse,
+    RegistrationRequest,
+    ResetPasswordRequest,
+    UserResponse,
+)
 from app.auth.security import CSRF_COOKIE_NAME, SESSION_COOKIE_NAME, csrf_token_for_session
 from app.auth.service import (
     DuplicateEmailError,
@@ -18,7 +32,8 @@ from app.auth.service import (
     register_invited_user,
     revoke_session,
 )
-from app.core.config import Settings
+from app.core.config import LOCAL_DEVELOPMENT_ORIGINS, Settings
+from app.core.email import send_password_reset
 from app.db.models import User
 from app.db.session import get_db_session
 
@@ -79,6 +94,14 @@ def limit_login(request: Request) -> None:
     _check_rate_limit(request, "login")
 
 
+def limit_forgot_password(request: Request) -> None:
+    _check_rate_limit(request, "forgot")
+
+
+def limit_reset_password(request: Request) -> None:
+    _check_rate_limit(request, "reset")
+
+
 def _set_auth_cookies(response: Response, token: str, settings: Settings) -> None:
     cookie_options = {
         "max_age": settings.auth_session_days * 86400,
@@ -134,6 +157,55 @@ async def login(
     token = await create_session(db, user, settings.auth_session_days)
     _set_auth_cookies(response, token, settings)
     return user
+
+
+@router.post(
+    "/forgot-password",
+    response_model=MessageResponse,
+    dependencies=[Depends(require_trusted_origin), Depends(require_json_body), Depends(limit_forgot_password)],
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    background: BackgroundTasks,
+    db: AsyncSession = Depends(get_db_session),
+) -> MessageResponse:
+    """Answer the same way whether or not the account exists."""
+
+    settings: Settings = request.app.state.settings
+    if not settings.password_reset_enabled:
+        raise HTTPException(status_code=503, detail="Password reset by email is not available yet.")
+    user = await find_reset_user(db, str(payload.email))
+    if user and request.app.state.password_reset_email_limiter.retry_after(user.email) is None:
+        # The link never uses the request's Host header, which a caller controls.
+        origin = settings.public_origin or LOCAL_DEVELOPMENT_ORIGINS[0]
+        # After "#", so the code stays out of server logs and referrers.
+        link = f"{origin}/reset-password#{create_reset_token(settings.brevo_api_key, user)}"
+        # Sent after the reply, so its timing does not reveal which addresses have accounts.
+        background.add_task(send_password_reset, settings, user.email, link, RESET_MINUTES)
+    return MessageResponse(message="If an account uses this email, a reset link is on its way.")
+
+
+@router.post(
+    "/reset-password",
+    response_model=MessageResponse,
+    dependencies=[Depends(require_trusted_origin), Depends(require_json_body), Depends(limit_reset_password)],
+)
+async def choose_new_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db_session),
+) -> MessageResponse:
+    settings: Settings = request.app.state.settings
+    try:
+        if not settings.password_reset_enabled:
+            raise InvalidResetLink
+        await reset_password(db, settings.brevo_api_key, payload.token, payload.password)
+    except InvalidResetLink:
+        raise HTTPException(
+            status_code=400, detail="This link has expired or was already used. Ask for a new one."
+        ) from None
+    return MessageResponse(message="Password changed")
 
 
 @router.post(

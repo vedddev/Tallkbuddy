@@ -17,6 +17,7 @@ export function mockApi({ url, method, postData }) {
   const ok = body => ({ status: 200, body })
   if (pathname === '/api/health') return ok({ status: 'ok' })
   if (pathname === '/api/auth/me' || pathname === '/api/auth/login') return ok(user)
+  if (pathname === '/api/auth/forgot-password' || pathname === '/api/auth/reset-password') return ok({ message: 'ok' })
   if (pathname === '/api/auth/logout') return ok({ message: 'Signed out' })
   if (pathname === '/api/profile/groq-key') {
     if (method === 'PUT') {

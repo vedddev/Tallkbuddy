@@ -8,6 +8,7 @@ interface AuthState {
   loading: boolean
   login: (email: string, password: string) => Promise<void>
   register: (name: string, email: string, password: string, invitationCode?: string) => Promise<void>
+  resetPassword: (token: string, password: string) => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -63,9 +64,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (version === authActionVersion.current) setUser(current)
   }, [])
   const register = useCallback(async (name: string, email: string, password: string, invitationCode?: string) => { await api.register(name, email, password, invitationCode) }, [])
+  // The server signs the account out everywhere, so this browser forgets it too.
+  const resetPassword = useCallback(async (token: string, password: string) => { await api.resetPassword(token, password); ++authActionVersion.current; setUser(null) }, [])
   const logout = useCallback(async () => { ++authActionVersion.current; await api.logout(); setUser(null) }, [])
 
-  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, login, register, resetPassword, logout }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

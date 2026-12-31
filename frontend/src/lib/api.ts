@@ -24,13 +24,16 @@ export function csrfToken(cookieString: string): string | null {
   return pair ? decodeURIComponent(pair.slice('talkbuddy_csrf='.length)) : null
 }
 
+/** Writes that work without a session, so there is no CSRF cookie to send. */
+const signedOutPaths = new Set(['/api/auth/login', '/api/auth/register', '/api/auth/forgot-password', '/api/auth/reset-password'])
+
 type RequestOptions = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method || 'GET'
   const headers: Record<string, string> = { ...options.headers }
   if (options.body !== undefined && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json'
-  if (method !== 'GET' && path !== '/api/auth/login' && path !== '/api/auth/register') {
+  if (method !== 'GET' && !signedOutPaths.has(path)) {
     const token = csrfToken(document.cookie)
     if (!token) throw new ApiError(403, 'Your security cookie is missing. Sign in again and retry.')
     headers['X-CSRF-Token'] = token
@@ -79,6 +82,8 @@ export const api = {
   me: () => apiRequest<User>('/api/auth/me'),
   login: (email: string, password: string) => apiRequest<User>('/api/auth/login', { method: 'POST', body: { email, password } }),
   register: (name: string, email: string, password: string, invitation_code?: string) => apiRequest<User>('/api/auth/register', { method: 'POST', body: { name, email, password, ...(invitation_code ? { invitation_code } : {}) } }),
+  forgotPassword: (email: string) => apiRequest<{ message: string }>('/api/auth/forgot-password', { method: 'POST', body: { email } }),
+  resetPassword: (token: string, password: string) => apiRequest<{ message: string }>('/api/auth/reset-password', { method: 'POST', body: { token, password } }),
   logout: () => apiRequest<{ message: string }>('/api/auth/logout', { method: 'POST' }),
   groqKey: () => apiRequest<{ available: boolean; last4: string | null }>('/api/profile/groq-key'),
   saveGroqKey: (api_key: string) => apiRequest<{ available: boolean; last4: string | null }>('/api/profile/groq-key', { method: 'PUT', body: { api_key } }),

@@ -75,9 +75,11 @@ html.dark:has(.auth) { background: #14121f; scrollbar-color: #4a4560 #14121f; }
 .auth-password button { position: absolute; top: 0.3rem; right: 0.3rem; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.9rem; color: var(--soft); }
 .auth-password button:hover:not(:disabled) { color: var(--ink); }
 .landing .auth-password button:focus-visible { outline-offset: 0; border-radius: 0.9rem; }
+.auth-forgot { justify-self: end; margin-top: -0.4rem; font-size: 0.95rem; }
+.auth-card .auth-again { margin-top: 1.5rem; }
 .auth-card .lp-button { width: 100%; margin-top: 0.4rem; }
 .auth-other { margin-top: 1.4rem; color: var(--copy); text-align: center; }
-.auth-other a { color: var(--link); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 0.3em; }
+.auth-other a, .auth-forgot { color: var(--link); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 0.3em; }
 
 /* Theme switch */
 .auth-theme { display: flex; justify-self: end; gap: 0.15rem; padding: 0.2rem; border-radius: 1.4rem; background: var(--mist); }
