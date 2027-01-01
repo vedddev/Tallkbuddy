@@ -71,7 +71,7 @@ it('routes signed-out CTAs through login while preserving invitation registratio
   expect(await screen.findByRole('heading', { name: 'Good to have you back.' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('link', { name: 'Create an account' }))
   expect(await screen.findByRole('heading', { name: 'Create your account.' })).toBeInTheDocument()
-  expect(screen.getByLabelText(/Private beta invitation code/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Invitation code')).toBeInTheDocument()
 })
 
 it('offers authenticated visitors a working workspace action', async () => {

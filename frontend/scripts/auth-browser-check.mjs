@@ -56,13 +56,13 @@ await withBrowser({ name: 'auth', port: 9233, respond }, async ({ evaluate, wait
   assert(await waitFor(`location.pathname === '/register' && !document.querySelector('[role=alert]')`), 'register opens without the old error')
 
   await open(...pages[1])
-  for (const [id, text] of [['auth-name', 'Taylor'], ['auth-email', 'taylor@example.invalid'], ['auth-invitation', 'sample-code'], ['auth-password', 'too-short']]) { await focus(id); await type(text) }
+  for (const [id, text] of [['auth-name', 'Taylor'], ['auth-email', 'taylor@example.invalid'], ['auth-invitation', 'sample-invitation-code-for-check'], ['auth-password', 'too-short']]) { await focus(id); await type(text) }
   assert(await evaluate(`!document.querySelector('.auth-card form').checkValidity()`), 'a short password is refused')
   await type('-the-right-password')
   await evaluate(`document.querySelector('.auth-card form').requestSubmit()`)
   assert(await waitFor(`location.pathname === '/login' && document.querySelector('[role=status]')?.textContent.startsWith('Account created')`), 'registering leads to sign in')
   const registration = sent.find(({ pathname }) => pathname === '/api/auth/register')
-  assert(registration.name === 'Taylor' && registration.invitation_code === 'sample-code', 'registration sends the name and invitation code')
+  assert(registration.name === 'Taylor' && registration.invitation_code === 'sample-invitation-code-for-check', 'registration sends the name and invitation code')
   await capture('login-created-dark.png')
 
   await open(...pages[0])

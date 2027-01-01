@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app.auth.security import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, SESSION_COOKIE_NAME, hash_session_token
+from app.auth import invites
 from app.auth.invites import issue_invitation, revoke_invitation
 from app.core.config import Settings
 from app.db.base import Base
@@ -156,6 +157,40 @@ def test_beta_invitation_expiry_and_revocation(auth_harness: AuthHarness) -> Non
     expired_code, revoked_code = auth_harness.client.portal.call(create_and_revoke)
     for code in (expired_code, revoked_code):
         assert auth_harness.client.post("/api/auth/register", json={**VALID_USER, "invitation_code": code}).status_code == 403
+
+
+def test_invitation_command_prints_a_working_link_and_lists_without_codes(
+    auth_harness: AuthHarness, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = auth_harness.client.app.state.settings
+    settings.auth_registration_enabled = False
+    settings.beta_invites_enabled = True
+
+    class KeepOpen:
+        async def dispose(self) -> None:
+            """The harness closes its own engine."""
+
+    monkeypatch.setattr(invites, "get_sessionmaker", lambda: auth_harness.sessionmaker)
+    monkeypatch.setattr(invites, "get_engine", KeepOpen)
+
+    def run(*args: str) -> str:
+        monkeypatch.setattr("sys.argv", ["invites", *args])
+        auth_harness.client.portal.call(invites._run_cli)
+        return capsys.readouterr().out
+
+    created = run("create", "--email", "Test.User@example.com", "--site", "https://talkbuddy.example/")
+    code = created.split("https://talkbuddy.example/register#invite=")[1].strip()
+    invitation_id = created.split("Invitation ID: ")[1].split()[0]
+    assert run("list").split() == [invitation_id, "waiting", "test.user@example.com"]
+
+    assert auth_harness.client.post("/api/auth/register", json={**VALID_USER, "invitation_code": code}).status_code == 201
+    listed = run("list")
+    assert listed.split() == [invitation_id, "used", "test.user@example.com"]
+    assert code not in listed
+
+    other = run("create", "--email", "other@example.com", "--site", "https://talkbuddy.example")
+    assert run("revoke", "--id", other.split("Invitation ID: ")[1].split()[0]).strip() == "Revoked"
+    assert "revoked   other@example.com" in run("list")
 
 
 def test_beta_invitation_preserves_origin_and_registration_rate_limits(auth_harness: AuthHarness) -> None:

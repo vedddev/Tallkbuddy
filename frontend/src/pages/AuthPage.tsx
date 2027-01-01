@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { ApiError } from '../lib/api'
 import { safeReturnPath } from '../lib/safeReturn'
 import { AuthLayout, Field, PasswordField } from './AuthLayout'
 
@@ -17,6 +18,16 @@ const content = {
   },
 } as const
 
+const invitePrefix = '#invite='
+const unusableInvitation = 'This invitation doesn’t work. Use the email address it was made for, or ask for a new one.'
+
+function registrationError(cause: unknown, code: string): string {
+  if (cause instanceof ApiError && cause.status === 403 && cause.message === 'Invalid or expired invitation') {
+    return code ? unusableInvitation : 'You need an invitation to create an account. Enter your invitation code.'
+  }
+  return cause instanceof Error ? cause.message : 'Could not continue. Please try again.'
+}
+
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { user, login, register } = useAuth()
   const navigate = useNavigate()
@@ -25,7 +36,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [invitationCode, setInvitationCode] = useState('')
+  const [invitationCode, setInvitationCode] = useState(() => location.hash.startsWith(invitePrefix) ? location.hash.slice(invitePrefix.length) : '')
   const [busy, setBusy] = useState(false)
   const submissionInFlight = useRef(false)
   const [error, setError] = useState('')
@@ -34,18 +45,21 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (submissionInFlight.current) return
+    const code = invitationCode.trim()
+    // Real codes are longer; the server would answer a short one with a technical message.
+    if (mode === 'register' && code && code.length < 20) { setError(unusableInvitation); return }
     submissionInFlight.current = true
     setBusy(true); setError('')
     try {
       if (mode === 'register') {
-        await register(name.trim(), email.trim(), password, invitationCode.trim() || undefined)
+        await register(name.trim(), email.trim(), password, code || undefined)
         navigate('/login', { state: { registered: true, from: returnTo } })
       } else {
         await login(email.trim(), password)
         navigate(returnTo)
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not continue. Please try again.')
+      setError(registrationError(cause, code))
     } finally { submissionInFlight.current = false; setBusy(false) }
   }
 
@@ -58,7 +72,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     <form onSubmit={(event) => void submit(event)}>
       {registering && <Field id="auth-name" label="Your name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" minLength={2} maxLength={255} required disabled={busy} />}
       <Field id="auth-email" label="Email address" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required disabled={busy} placeholder="you@example.com" />
-      {registering && <Field id="auth-invitation" label="Private beta invitation code (if required)" value={invitationCode} onChange={(event) => setInvitationCode(event.target.value)} autoComplete="off" maxLength={128} disabled={busy} />}
+      {registering && <Field id="auth-invitation" label="Invitation code" hint="Use the email address your invitation was made for." value={invitationCode} onChange={(event) => setInvitationCode(event.target.value)} autoComplete="off" maxLength={128} disabled={busy} />}
       <PasswordField value={password} onChange={setPassword} fresh={registering} disabled={busy} />
       {!registering && <Link className="auth-forgot" to="/forgot-password" state={{ email }}>Forgot password?</Link>}
       <button type="submit" className="lp-button" disabled={busy} aria-busy={busy}>{busy ? 'Please wait...' : submitLabel}</button>

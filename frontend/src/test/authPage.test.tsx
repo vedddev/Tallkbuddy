@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AuthPage } from '../pages/AuthPage'
+import { ApiError } from '../lib/api'
 import { ThemeProvider } from '../contexts/ThemeContext'
 
 const { login, register } = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn() }))
@@ -9,7 +10,7 @@ vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({ user: null, login, register }),
 }))
 
-function renderAuth(path: '/login' | '/register', from?: string) {
+function renderAuth(path: '/login' | '/register' | `/register#${string}`, from?: string) {
   return render(<ThemeProvider><MemoryRouter initialEntries={[from ? { pathname: path, state: { from } } : path]}><Routes>
     <Route path="/login" element={<AuthPage mode="login" />} />
     <Route path="/register" element={<AuthPage mode="register" />} />
@@ -61,9 +62,30 @@ describe('authentication pages', () => {
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Taylor' } })
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'taylor@example.com' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'twelve-character-password' } })
-    fireEvent.change(screen.getByLabelText('Private beta invitation code (if required)'), { target: { value: 'sample-invitation-code-for-test' } })
+    fireEvent.change(screen.getByLabelText('Invitation code'), { target: { value: 'sample-invitation-code-for-test' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
     await waitFor(() => expect(register).toHaveBeenCalledWith('Taylor', 'taylor@example.com', 'twelve-character-password', 'sample-invitation-code-for-test'))
+  })
+
+  it('fills in the code from an invitation link, and ignores other page anchors', () => {
+    renderAuth('/register#invite=sample-invitation-code-for-test')
+    expect(screen.getByLabelText('Invitation code')).toHaveValue('sample-invitation-code-for-test')
+    cleanup()
+    renderAuth('/register#main-content')
+    expect(screen.getByLabelText('Invitation code')).toHaveValue('')
+  })
+
+  it.each([
+    ['', 1, 'You need an invitation'],
+    ['too-short', 0, 'This invitation doesn’t work'],
+    ['sample-invitation-code-for-test', 1, 'This invitation doesn’t work'],
+  ])('explains a refused invitation (code %j)', async (code, requests, message) => {
+    register.mockRejectedValue(new ApiError(403, 'Invalid or expired invitation'))
+    renderAuth('/register')
+    fireEvent.change(screen.getByLabelText('Invitation code'), { target: { value: code } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Create account' }).closest('form')!)
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(register).toHaveBeenCalledTimes(requests)
   })
 
   it('shows a helpful login error without navigating away', async () => {

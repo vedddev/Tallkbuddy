@@ -17,8 +17,12 @@ function ThemeSwitch() {
   </div>
 }
 
-export function Field({ id, label, ...input }: { id: string; label: string } & InputHTMLAttributes<HTMLInputElement>) {
-  return <div className="auth-field"><label htmlFor={id}>{label}</label><input id={id} {...input} /></div>
+export function Field({ id, label, hint, ...input }: { id: string; label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  return <div className="auth-field">
+    <label htmlFor={id}>{label}</label>
+    <input id={id} {...input} aria-describedby={hint ? `${id}-hint` : undefined} />
+    {hint && <p id={`${id}-hint`}>{hint}</p>}
+  </div>
 }
 
 /** `fresh` asks for a new password and explains its minimum length. */
